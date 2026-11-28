@@ -65,8 +65,58 @@
   paint();
   Promise.all([load(base + "firebase-app-compat.js")]).then(() => Promise.all([load(base + "firebase-auth-compat.js"), load(base + "firebase-firestore-compat.js")])).then(() => {
     firebase.initializeApp(cfg);
+    try { firebase.firestore().enablePersistence({ synchronizeTabs: true }).catch(() => {}); } catch (e) {}
     db = firebase.firestore();
     firebase.auth().getRedirectResult().catch(() => {});
     firebase.auth().onAuthStateChanged(u => { user = u; status = u ? "Conectando…" : "Desconectada"; paint(); if (u) pull(); });
   }).catch(() => { btn.hidden = true; });
+})();
+/* Questões privadas (PDFs e provas): só carregam para contas liberadas nas regras do Firestore. */
+(function () {
+  const A = window.CANTINHO; if (!window.FIREBASE_CONFIG || !A) return;
+  const wait = setInterval(() => {
+    if (!window.firebase || !firebase.apps || !firebase.apps.length) return;
+    clearInterval(wait);
+    const db = firebase.firestore();
+    let loaded = false;
+    firebase.auth().onAuthStateChanged(u => {
+      if (!u || loaded) return;
+      db.collection("privado").doc("_index").get().then(ix => {
+        if (!ix.exists) return;
+        const docs = ix.data().docs || [];
+        window.PRIV_STATUS = "Carregando questões das provas e PDFs…";
+        return Promise.all(docs.map(id => db.collection("privado").doc(id).get())).then(snaps => {
+          let list = []; snaps.forEach(s => { if (s.exists) list = list.concat(JSON.parse(s.data().data)); });
+          loaded = true; const n = A.addQuestoes(list);
+          window.PRIV_STATUS = list.length + " questões de provas e PDFs liberadas para esta conta.";
+          const c = document.getElementById("priv"); if (c) c.textContent = window.PRIV_STATUS;
+        });
+      }).catch(() => {});
+    });
+  }, 300);
+  /* envio (só aparece com ?admin na URL; só a conta autorizada nas regras consegue gravar) */
+  window.renderAdmin = el => {
+    if (!/admin/.test(location.search)) return;
+    const box = document.createElement("div"); box.className = "panel stack";
+    box.innerHTML = `<h3>Enviar questões privadas</h3><div class="small">Escolha o arquivo <b>questoes-privadas.json</b> que está no seu PC. Elas ficam guardadas no Firebase, só para as contas liberadas.</div><label class="btn primary">Escolher arquivo e enviar<input type="file" id="pf" accept=".json" hidden></label><div class="small" id="pm"></div>`;
+    el.appendChild(box);
+    box.querySelector("#pf").onchange = e => {
+      const f = e.target.files[0]; if (!f) return; const msg = box.querySelector("#pm");
+      if (!firebase.auth().currentUser) { msg.textContent = "Entre com sua conta primeiro."; return; }
+      msg.textContent = "Lendo o arquivo…";
+      f.text().then(t => {
+        const all = JSON.parse(t), chunks = [];
+        Object.keys(all).forEach(d => { let cur = [], size = 0; all[d].forEach(q => { const s = JSON.stringify(q).length; if (size + s > 450000 && cur.length) { chunks.push([d, cur]); cur = []; size = 0; } cur.push(q); size += s; }); if (cur.length) chunks.push([d, cur]); });
+        const db = firebase.firestore(), ids = []; let done = 0;
+        const next = () => {
+          if (done === chunks.length) return db.collection("privado").doc("_index").set({ docs: ids, at: Date.now() }).then(() => { msg.textContent = "Pronto! " + chunks.reduce((a, c) => a + c[1].length, 0) + " questões enviadas. Recarregue a página."; });
+          const [d, list] = chunks[done], id = d + "_" + done; ids.push(id);
+          msg.textContent = "Enviando parte " + (done + 1) + " de " + chunks.length + "…";
+          return db.collection("privado").doc(id).set({ d, data: JSON.stringify(list) }).then(() => { done++; return next(); });
+        };
+        next().catch(err => { msg.textContent = "Erro ao enviar: " + (err.code || err.message) + ". Confira se entrou com a conta autorizada."; });
+      }).catch(() => { msg.textContent = "Não consegui ler esse arquivo."; });
+    };
+  };
+  if ((location.hash || "").indexOf("#ajustes") === 0) { const sec = document.querySelector("#app section"); if (sec) window.renderAdmin(sec); }
 })();

@@ -3,14 +3,15 @@
   "use strict";
   const C = window.CONTEUDO;
   /* embaralha as alternativas de forma fixa por questão (mesma ordem sempre), para o gabarito não ficar previsível */
-  C.questoes.forEach(q => {
-    if (q.fixa) return;
+  function embaralha(q) {
+    if (q.fixa || (q.priv && q.o.length < 3)) return;
     let h = 2166136261; for (const ch of q.id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
     const rnd = () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296;
     const idx = q.o.map((_, i) => i);
     for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
     q.o = idx.map(i => q.o[i]); q.a = idx.indexOf(q.a);
-  });
+  }
+  C.questoes.forEach(embaralha);
   const KEY = "cantinho-rfb-v1";
   const $ = (s, el) => (el || document).querySelector(s);
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -26,7 +27,8 @@
   try { S = Object.assign({}, blank, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { S = Object.assign({}, blank); }
   const save = (fromSync) => { S._at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { alert("Não consegui salvar o progresso neste navegador."); } if (!fromSync && window.onCantinhoSave) window.onCantinhoSave(S); };
   /* ponte para a sincronização (sync.js) */
-  window.CANTINHO = { get: () => S, set: (o) => { S = Object.assign({}, blank, o); localStorage.setItem(KEY, JSON.stringify(S)); applyTheme(); route(); }, blank: () => Object.assign({}, blank) };
+  window.CANTINHO = { get: () => S, set: (o) => { S = Object.assign({}, blank, o); localStorage.setItem(KEY, JSON.stringify(S)); applyTheme(); route(); }, blank: () => Object.assign({}, blank),
+    addQuestoes: (list) => { const have = new Set(C.questoes.map(q => q.id)); let n = 0; list.forEach(q => { if (have.has(q.id)) return; embaralha(q); C.questoes.push(q); n++; }); const v = (location.hash || "").slice(1).split("/")[0]; if (n && v !== "simulado" && !document.querySelector(".alt.sel, .fbox")) route(); return n; } };
 
   const cargo = () => C.cargos[S.cargo] || C.cargos.AT;
   const discs = () => cargo().disciplinas;
@@ -154,7 +156,7 @@
       const n = aulaOf(q); const a = map[n] || (map[n] = { n, tot: 0, resp: 0, ok: 0 });
       a.tot++; const r = S.resp[q.id]; if (r) { a.resp++; if (r.last === q.a) a.ok++; }
     });
-    return Object.values(map).sort((x, y) => x.n - y.n).map(a => ({ ...a, pct: a.resp ? Math.round(100 * a.ok / a.resp) : 0, feita: a.resp >= Math.ceil(a.tot * 0.6) && (a.ok / Math.max(1, a.resp)) >= 0.7 }));
+    return Object.values(map).sort((x, y) => x.n - y.n).map(a => ({ ...a, pct: a.resp ? Math.round(100 * a.ok / a.resp) : 0, feita: a.resp >= Math.min(15, Math.ceil(a.tot * 0.6)) && (a.ok / Math.max(1, a.resp)) >= 0.7 }));
   }
   function aulaAtual(disc) {
     S.trilha = S.trilha || {};
@@ -198,7 +200,7 @@
   }
 
   /* ---------- Questões ---------- */
-  const F = { disc: "", tema: "", novas: false, modo: "trilha", aula: null };
+  const F = { disc: "", tema: "", novas: false, modo: "trilha", aula: null, origem: "" };
   let qIdx = 0, sess = { n: 0, ok: 0 };
   function qPool() {
     let base = myQ().filter(q => (!F.disc || q.disc === F.disc));
@@ -209,7 +211,8 @@
       base = base.filter(q => aulaOf(q) === (a && a.n));
       return base.sort((x, y) => (S.resp[x.id] ? 1 : 0) - (S.resp[y.id] ? 1 : 0));
     }
-    return base.filter(q => (!F.tema || q.tema === F.tema) && (!F.novas || !S.resp[q.id]));
+    const orig = q => !F.origem || (F.origem === "ined" ? !q.priv : F.origem === "fgv" ? q.fgv : q.priv);
+    return base.filter(q => (!F.tema || q.tema === F.tema) && (!F.novas || !S.resp[q.id]) && orig(q));
   }
   function record(q, i) {
     const r = S.resp[q.id] || { n: 0, ok: 0 };
@@ -217,7 +220,7 @@
   }
   function questionHTML(q, chosen, showRes) {
     const n = aulaOf(q);
-    return `<div class="qmeta">${!F.disc || location.hash.indexOf("#erros") === 0 ? `<span class="tag rose">${esc(discName(q.disc))}</span>` : ""}<span class="note">${n != null ? "Aula " + String(n).padStart(2, "0") + " · " : ""}${esc(q.tema || "")}</span></div>
+    return `<div class="qmeta">${!F.disc || location.hash.indexOf("#erros") === 0 ? `<span class="tag rose">${esc(discName(q.disc))}</span>` : ""}<span class="note">${n != null ? "Aula " + String(n).padStart(2, "0") + " · " : ""}${esc(q.tema || "")}</span>${q.priv ? `<span class="tag ${q.fgv ? "rose" : ""}">${esc(q.src.split(" · ")[0])}</span>` : ""}</div>
       <div class="stem">${esc(q.s)}</div>
       <ul class="alts">${q.o.map((o, i) => {
         let cls = "";
@@ -240,7 +243,7 @@
   function trilhaCard() {
     const st = aulaStats(F.disc); if (!st.length) return "";
     const a = F.aula != null ? st.find(x => x.n === F.aula) : aulaAtual(F.disc);
-    const i = st.findIndex(x => x.n === a.n), need = Math.ceil(a.tot * 0.6);
+    const i = st.findIndex(x => x.n === a.n), need = Math.min(15, Math.ceil(a.tot * 0.6));
     const rid = F.disc + "-A" + String(a.n).padStart(2, "0");
     const msg = a.feita ? "Aula concluída! A próxima já está liberada." : a.resp < need ? `Responda mais ${need - a.resp} questão(ões) para liberar a próxima aula.` : "Para liberar a próxima, chegue a 70% de acerto (refaça as que errou).";
     return `<div class="panel tcard">
@@ -264,8 +267,9 @@
           <button data-m="livre" aria-selected="${F.modo === "livre"}">🔀 Treino livre</button>
           <button data-m="erros" aria-selected="${F.modo === "erros"}">🔁 Refazer erros${nErros ? ` <span class="badge">${nErros}</span>` : ""}</button>
         </div>
-        <div class="note">${F.modo === "trilha" ? "Segue a ordem das aulas, uma de cada vez. A próxima libera com 60% das questões respondidas e 70% de acerto." : F.modo === "livre" ? "Questões misturadas, com filtro por tema." : "Só as questões que você errou. Acertou, ela sai da lista."}</div>
-        ${F.modo === "livre" ? `<div class="row"><select id="ft" style="flex:1;min-width:180px"><option value="">Todos os temas</option>${temas.map(t => `<option ${t === F.tema ? "selected" : ""}>${esc(t)}</option>`).join("")}</select><label class="chk"><input type="checkbox" id="fn" ${F.novas ? "checked" : ""}> Só as inéditas para mim</label></div>` : ""}
+        <div class="note">${F.modo === "trilha" ? "Segue a ordem das aulas, uma de cada vez. A próxima libera com 60% das questões respondidas (no máximo 15) e 70% de acerto." : F.modo === "livre" ? "Questões misturadas, com filtro por tema." : "Só as questões que você errou. Acertou, ela sai da lista."}</div>
+        ${F.modo === "livre" ? `<div class="row"><select id="ft" style="flex:1;min-width:180px"><option value="">Todos os temas</option>${temas.map(t => `<option ${t === F.tema ? "selected" : ""}>${esc(t)}</option>`).join("")}</select><label class="chk"><input type="checkbox" id="fn" ${F.novas ? "checked" : ""}> Só as que nunca respondi</label></div>
+        ${C.questoes.some(q => q.priv) ? `<select id="fo"><option value="">Todas as origens</option><option value="ined" ${F.origem === "ined" ? "selected" : ""}>Inéditas da plataforma</option><option value="fgv" ${F.origem === "fgv" ? "selected" : ""}>Provas anteriores da FGV</option><option value="priv" ${F.origem === "priv" ? "selected" : ""}>Provas e exercícios do Estratégia (todas as bancas)</option></select>` : ""}` : ""}
       </div>
       ${F.modo === "trilha" && !F.disc ? `<h3>Por qual matéria você quer começar?</h3>${discPicker()}` : F.modo === "trilha" ? trilhaCard() : ""}
       <div id="qb"></div></section>`;
@@ -274,6 +278,7 @@
     el.querySelectorAll(".dcard").forEach(b => b.onclick = () => { F.disc = b.dataset.d; F.aula = null; qIdx = 0; route(); });
     const fa = $("#fa", el); if (fa) fa.onchange = e => { const n = +e.target.value; const cur = aulaAtual(F.disc); F.aula = cur && cur.n === n ? null : n; qIdx = 0; route(); };
     const ft = $("#ft", el); if (ft) ft.onchange = e => { F.tema = e.target.value; qIdx = 0; route(); };
+    const fo = $("#fo", el); if (fo) fo.onchange = e => { F.origem = e.target.value; qIdx = 0; route(); };
     const fn = $("#fn", el); if (fn) fn.onchange = e => { F.novas = e.target.checked; qIdx = 0; route(); };
     const box = $("#qb", el);
     if (F.modo === "trilha" && !F.disc) return;
@@ -463,6 +468,8 @@
       <div class="panel stack"><h3>Conteúdo</h3><div class="small">Versão do conteúdo: <span class="num">${esc(C.versao)}</span> · ${C.resumos.length} resumo(s), ${C.questoes.length} questões, ${C.flashcards.length} flashcards.</div>
         <div class="row"><button class="btn" id="rs">Apagar todo o progresso</button></div></div>
     </section>`;
+    if (window.PRIV_STATUS) { const pv = document.createElement("div"); pv.className = "small muted"; pv.id = "priv"; pv.textContent = window.PRIV_STATUS; $("#conta", el).after(pv); }
+    if (window.renderAdmin) window.renderAdmin($("section", el) || el);
     if (window.renderConta) window.renderConta($("#conta", el)); else $("#conta", el).innerHTML = `<h3>Conta e sincronização</h3><div class="small muted">O login com Google ainda não foi ativado. Por enquanto, use o backup abaixo para levar o progresso entre aparelhos.</div>`;
     let cg = S.cargo;
     el.querySelectorAll("#ac button").forEach(b => b.onclick = () => { cg = b.dataset.k; el.querySelectorAll("#ac button").forEach(x => x.setAttribute("aria-selected", x === b)); });
