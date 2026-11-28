@@ -118,7 +118,7 @@ ADD("CONT", "Contabilidade Geral", [
   ["Critérios", `<ul><li><b>Inventário periódico</b>: CMV = EI + C − EF (contagem física no fim). <b>Permanente</b>: controle a cada movimentação.</li><li><b>PEPS</b> (FIFO): saem primeiro os mais antigos; em inflação, CMV menor, lucro e estoque final maiores.</li><li><b>UEPS</b> (LIFO): saem os mais recentes; <b>vedado</b> pelo CPC 16 e pelo fisco.</li><li><b>Custo médio ponderado móvel</b>: recalculado a cada entrada.</li></ul>
 <div class="call tip"><span class="ic">Exemplo</span><span>EI 10 un × R$ 10; compra 10 un × R$ 12; venda 15 un. PEPS: CMV 160, EF 60. Média: custo 11, CMV 165, EF 55. UEPS: CMV 170, EF 50.</span></div>`]],
   [["Estoque inicial 10 un × R$ 10; compra de 10 un × R$ 12; venda de 15 un. Pelo PEPS, o CMV é:", ["R$ 150", "R$ 160", "R$ 165", "R$ 170", "R$ 180"], 1, "10 × 10 + 5 × 12."],
-   ["Com os mesmos dados, pelo custo médio ponderado móvel, o estoque final é:", ["R$ 50", "R$ 55", "R$ 60", "R$ 65", "R$ 45"], 1, "Custo médio 11 × 5 un."],
+   ["Estoque inicial 10 un × R$ 10; compra de 10 un × R$ 12; venda de 15 un. Pelo custo médio ponderado móvel, o estoque final é:", ["R$ 50", "R$ 55", "R$ 60", "R$ 65", "R$ 45"], 1, "Custo médio 11 × 5 un."],
    ["Em período de preços crescentes, o critério que gera maior lucro bruto é:", ["UEPS.", "PEPS.", "custo médio.", "todos iguais.", "preço de venda."], 1, "CMV com os custos mais antigos (menores)."],
    ["O critério não aceito pelo CPC 16 é:", ["PEPS.", "custo médio ponderado.", "UEPS.", "custo específico.", "custo padrão aproximado."], 2, "LIFO vedado."]],
   [["PEPS", "Sai o mais antigo; em inflação, maior lucro"], ["UEPS", "Vedado (CPC 16 e fisco)"], ["Média móvel", "Recalcula a cada entrada"]]],

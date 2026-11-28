@@ -228,10 +228,30 @@
         return `<li><button class="alt ${cls}" data-i="${i}" ${showRes ? "disabled" : ""}><span class="k">${L[i]}</span><span>${esc(o)}</span></button></li>`;
       }).join("")}</ul>`;
   }
+  const normW = t => (t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^a-z0-9%]+/).filter(w => w.length > 3);
+  const STOP = new Set("sobre entre pela pelo como para mais menos quando onde qual quais seja sera esta este essa esse isso pode deve devem todos todas cada alternativa correta afirmar assinale segundo acordo caso".split(" "));
+  function teoriaPara(q) {
+    const f = refFor(q); if (!f) return [];
+    const alvo = new Set(normW(q.s + " " + q.o[q.a] + " " + (q.tema || "")).filter(w => !STOP.has(w)));
+    const itens = [];
+    f.r.secoes.forEach((sc, si) => {
+      const tmp = document.createElement("div"); tmp.innerHTML = sc.html;
+      tmp.querySelectorAll(".call .ic").forEach(x => x.remove());
+      tmp.querySelectorAll("li, p, tr, .call").forEach(n => { if (n.querySelector("li, p, tr")) return; const t = n.tagName === "TR" ? [...n.children].map(c => c.textContent.trim()).join(" — ") : n.textContent.trim(); if (t.length > 25) itens.push({ t, si, h: sc.h }); });
+    });
+    itens.forEach(it => { const ws = normW(it.t); it.sc = ws.filter(w => alvo.has(w)).length + (normW(q.o[q.a]).some(w => ws.includes(w) && !STOP.has(w)) ? 1 : 0); });
+    return itens.filter(it => it.sc >= 2).sort((a, b) => b.sc - a.sc || a.t.length - b.t.length).slice(0, 2).map(it => ({ ...it, rid: f.r.id }));
+  }
   function feedbackHTML(q, chosen) {
     const ok = chosen === q.a;
-    return `<div class="fbox ${ok ? "ok" : "bad"}"><div class="fh">${ok ? "✅ Acertou!" : "❌ Errou. A correta é a letra " + L[q.a] + "."}</div>
-      ${q.exp ? `<div class="fexp"><b>Por quê:</b> ${esc(q.exp)}</div>` : ""}${!ok ? refHTML(q) : ""}</div>`;
+    const curta = !q.priv && (q.exp || "").length < 220;
+    const teo = curta ? teoriaPara(q) : [];
+    return `<div class="fbox ${ok ? "ok" : "bad"}"><div class="fh">${ok ? "✅ Acertou!" : chosen == null ? "⚪ Não respondida. A correta é a letra " + L[q.a] + "." : "❌ Errou. A correta é a letra " + L[q.a] + "."}</div>
+      ${curta ? `<div class="fexp"><b>Resposta:</b> ${L[q.a]}) ${esc(q.o[q.a])}</div>` : ""}
+      ${!ok && chosen != null && curta ? `<div class="fexp muted small">Você marcou ${L[chosen]}) ${esc(q.o[chosen])}</div>` : ""}
+      ${q.exp ? `<div class="fexp"><b>${q.priv ? "Comentário do professor" : "Por quê"}:</b> ${esc(q.exp)}</div>` : ""}
+      ${teo.length ? `<div class="fteo"><b>📚 O que diz a teoria</b>${teo.map(t => `<p>${esc(t.t)} <a href="#resumos/${esc(t.rid)}/${t.si}" class="small">(${esc(t.h)})</a></p>`).join("")}</div>` : ""}
+      ${!ok ? refHTML(q) : ""}</div>`;
   }
   function discPicker() {
     return `<div class="dgrid">${discs().map(d => {
@@ -317,6 +337,7 @@
   }
   /* ---------- Simulados (salva a cada resposta) ---------- */
   function simulado(el) {
+    const sk = (location.hash || "").split("/")[1]; if (sk !== undefined && sk !== "") return simResult(el, +sk);
     const sim = S.simAtual;
     if (sim && !sim.fim) return simRun(el, sim);
     const total = myQ().length;
@@ -327,7 +348,7 @@
         <label class="small">Minutos <input type="number" id="sm" min="0" value="40" style="width:90px"></label></div>
         <div class="note">Sorteia entre as ${total} questões disponíveis. Cada resposta é salva na hora: se fechar a página, dá para continuar de onde parou.</div>
         <div class="row"><button class="btn primary" id="go" ${total ? "" : "disabled"}>Começar</button></div></div>
-      ${S.sims.length ? `<div class="panel stack"><h3>Simulados feitos</h3><ul class="list">${S.sims.slice().reverse().map(s => `<li><span>${fmtDate(s.data)} · ${esc(s.nome)}</span><span class="num">${s.ok}/${s.n} (${pct(s.ok, s.n)}%)</span></li>`).join("")}</ul></div>` : ""}
+      ${S.sims.length ? `<div class="panel stack"><h3>Simulados feitos</h3><div class="note">Toque num simulado para rever as questões, suas respostas e as explicações.</div><ul class="list">${S.sims.map((s, k) => [s, k]).reverse().map(([s, k]) => `<li><a class="simlink" href="#simulado/${k}"><span>${fmtDate(s.data)} · ${esc(s.nome)}</span><span class="num">${s.ok}/${s.n} (${pct(s.ok, s.n)}%) ›</span></a></li>`).join("")}</ul></div>` : ""}
     </section>`;
     $("#go", el).onclick = () => {
       const d = $("#sd", el).value; let pool = myQ().filter(q => !d || q.disc === d);
@@ -357,14 +378,23 @@
       clearInterval(simTimer);
       let ok = 0; const per = {};
       qs.forEach(x => { const a = sim.ans[x.id]; per[x.disc] = per[x.disc] || { ok: 0, n: 0 }; per[x.disc].n++; if (a != null) record(x, a); if (a === x.a) { ok++; per[x.disc].ok++; } });
-      S.sims.push({ data: today(), nome: sim.nome, ok, n: qs.length, seg: sim.seg, per });
+      S.sims.push({ data: today(), nome: sim.nome, ok, n: qs.length, seg: sim.seg, per, ids: sim.ids, ans: sim.ans });
       S.simAtual = null; save();
-      el.innerHTML = `<section class="stack"><div class="panel stack"><h2>Resultado: ${ok}/${qs.length} (${pct(ok, qs.length)}%)</h2><div class="muted small">Tempo: ${fmt(sim.seg)}</div>
-        ${Object.keys(per).map(d => `<div class="mrow"><span>${esc(discName(d))}</span><div class="meter"><i style="width:${pct(per[d].ok, per[d].n)}%"></i></div><span class="num">${per[d].ok}/${per[d].n}</span></div>`).join("")}
-        <div class="row"><a class="btn primary" href="#erros">Ver caderno de erros</a><a class="btn" href="#simulado" id="again">Outro simulado</a></div></div>
-        ${qs.map((x, i) => `<details class="sec"><summary><span>${sim.ans[x.id] === x.a ? "✅" : "❌"} Questão ${i + 1} · ${esc(discName(x.disc))}</span></summary><div class="in">${questionHTML(x, sim.ans[x.id], true)}${x.exp ? `<div class="exp">${esc(x.exp)}</div>` : ""}${sim.ans[x.id] !== x.a ? refHTML(x) : ""}</div></details>`).join("")}</section>`;
-      $("#again", el).onclick = e => { e.preventDefault(); route(); };
+      location.hash = "#simulado/" + (S.sims.length - 1);
     }
+  }
+  function simResult(el, k) {
+    const s = S.sims[k]; if (!s) { location.hash = "#simulado"; return; }
+    const fmt = x => String(Math.floor((x || 0) / 60)).padStart(2, "0") + ":" + String((x || 0) % 60).padStart(2, "0");
+    const qs = (s.ids || []).map(id => C.questoes.find(q => q.id === id)).filter(Boolean), ans = s.ans || {};
+    const per = s.per || {};
+    el.innerHTML = `<section class="stack"><div class="row"><a class="btn sm" href="#simulado">← Voltar aos simulados</a></div>
+      <div class="panel stack"><h2>${esc(s.nome)} · ${fmtDate(s.data)}</h2><div class="small"><b>${s.ok}/${s.n} (${pct(s.ok, s.n)}%)</b> · tempo ${fmt(s.seg)}</div>
+        ${Object.keys(per).map(d => `<div class="mrow"><span>${esc(discName(d))}</span><div class="meter"><i style="width:${pct(per[d].ok, per[d].n)}%"></i></div><span class="num">${per[d].ok}/${per[d].n}</span></div>`).join("")}
+        <div class="row"><a class="btn primary" href="#erros">Refazer os erros</a>${qs.length ? `<label class="chk"><input type="checkbox" id="soerr"> Mostrar só as que errei</label>` : ""}</div></div>
+      ${qs.length ? qs.map((x, i) => `<details class="sec simq ${ans[x.id] === x.a ? "okq" : "errq"}"><summary><span>${ans[x.id] === x.a ? "✅" : ans[x.id] == null ? "⚪" : "❌"} Questão ${i + 1} · ${esc(discName(x.disc))}</span></summary><div class="in">${questionHTML(x, ans[x.id], true)}${feedbackHTML(x, ans[x.id])}</div></details>`).join("")
+        : `<div class="panel empty">As questões deste simulado não foram guardadas, porque ele foi feito antes desta atualização. Os próximos ficam salvos para revisar.</div>`}</section>`;
+    const so = $("#soerr", el); if (so) so.onchange = () => el.querySelectorAll(".simq.okq").forEach(d => d.hidden = so.checked);
   }
 
   /* ---------- Flashcards (1, 2, 4, 7 dias) ---------- */
@@ -395,7 +425,7 @@
     const draw = (chosen, done) => {
       el.innerHTML = `<section class="stack"><div class="muted small">${list.length} questão(ões) no caderno. Acertou aqui, ela sai.</div>
       <div class="panel stack">${questionHTML(q, chosen, done)}
-      ${done ? `<div class="fb ${chosen === q.a ? "ok" : "bad"}">${chosen === q.a ? "Agora foi! Saiu do caderno." : "Ainda não. A correta é a " + L[q.a] + "."}</div>${q.exp ? `<div class="exp">${esc(q.exp)}</div>` : ""}${refHTML(q)}<div class="row"><button class="btn primary" id="nx">Continuar</button><button class="btn soft" id="pi">Guardar regra num post-it</button></div>`
+      ${done ? feedbackHTML(q, chosen) + `<div class="note">${chosen === q.a ? "Agora foi! Ela saiu do caderno." : "Ainda não. Ela continua no caderno."}</div><div class="row"><button class="btn primary" id="nx">Continuar</button><button class="btn soft" id="pi">Guardar regra num post-it</button></div>`
       : `<div class="row"><button class="btn primary" id="ok" ${chosen == null ? "disabled" : ""}>Responder</button></div>`}</div></section>`;
       el.querySelectorAll(".alt:not(:disabled)").forEach(b => b.onclick = () => draw(+b.dataset.i, false));
       if (done) { $("#nx", el).onclick = route; $("#pi", el).onclick = e => { addPostit(q, chosen); e.target.textContent = "📌 Guardado no mural ✓"; e.target.disabled = true; }; }
@@ -449,7 +479,7 @@
       <div class="panel stack"><h3>Acertos por matéria</h3>${rows.map(r => `<div class="mrow"><span>${esc(r.d.nome)}</span><div class="meter"><i style="width:${pct(r.s.ok, r.s.n)}%"></i></div><span class="num">${r.s.n ? pct(r.s.ok, r.s.n) + "%" : "–"}</span></div>`).join("")}</div>
       <div class="panel stack"><h3>Edital estudado</h3>${rows.map(r => `<div class="mrow"><span>${esc(r.d.nome)}</span><div class="meter"><i style="width:${pct(r.t.done, r.t.total)}%"></i></div><span class="num">${r.t.done}/${r.t.total}</span></div>`).join("")}</div>
       <div class="panel stack"><h3>Temas para revisar</h3>${weak.length ? `<ul class="list">${weak.map(([k, v]) => `<li><span>${esc(k)}</span><span class="num">${v.ok}/${v.n}</span></li>`).join("")}</ul>` : `<span class="muted small">Aparece quando você tiver respondido pelo menos 2 questões de um tema.</span>`}</div>
-      <div class="panel stack"><h3>Simulados</h3>${S.sims.length ? `<ul class="list">${S.sims.slice().reverse().map(s => `<li><span>${fmtDate(s.data)} · ${esc(s.nome)}</span><span class="num">${s.ok}/${s.n} (${pct(s.ok, s.n)}%)</span></li>`).join("")}</ul>` : `<span class="muted small">Nenhum simulado ainda.</span>`}</div>
+      <div class="panel stack"><h3>Simulados</h3>${S.sims.length ? `<div class="note">Toque num simulado para rever as questões, suas respostas e as explicações.</div><ul class="list">${S.sims.map((s, k) => [s, k]).reverse().map(([s, k]) => `<li><a class="simlink" href="#simulado/${k}"><span>${fmtDate(s.data)} · ${esc(s.nome)}</span><span class="num">${s.ok}/${s.n} (${pct(s.ok, s.n)}%) ›</span></a></li>`).join("")}</ul>` : `<span class="muted small">Nenhum simulado ainda.</span>`}</div>
     </section>`;
   }
 

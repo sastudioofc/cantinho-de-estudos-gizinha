@@ -28,14 +28,14 @@ ADD("ANDC", "Análise das Demonstrações Contábeis", [
 <tr><td>Geral</td><td>(AC + RLP) / (PC + PNC)</td></tr></table>
 <p>Índice maior que 1 indica folga; muito alto pode significar recursos ociosos. A liquidez seca exclui estoques por serem menos líquidos (algumas bancas excluem também despesas antecipadas).</p>`]],
   [["AC 520; PC 500; estoques 120; disponível 50. A liquidez corrente é:", ["0,8", "1,04", "1,2", "0,1", "1,5"], 1, "520/500."],
-   ["Com os mesmos dados, a liquidez seca é:", ["0,8", "1,04", "0,1", "1,2", "0,24"], 0, "(520 − 120)/500."],
+   ["AC 520; PC 500; estoques 120; disponível 50. A liquidez seca é:", ["0,8", "1,04", "0,1", "1,2", "0,24"], 0, "(520 − 120)/500."],
    ["A liquidez geral considera, além dos itens circulantes:", ["o imobilizado.", "o realizável e o exigível de longo prazo.", "o PL.", "as receitas futuras.", "o intangível."], 1, "Visão de longo prazo."]],
   [["Liquidez seca", "(AC − estoques)/PC"], ["Liquidez geral", "(AC + RLP)/(PC + PNC)"]]],
 
  [4, "Margem de contribuição, ponto de equilíbrio e estrutura de capital", [
   ["Custos e equilíbrio", `<ul><li><b>Margem de contribuição unitária</b> = preço − custos e despesas variáveis unitários.</li><li><b>PE contábil</b> = custos e despesas fixos / MCu (lucro zero).</li><li><b>PE econômico</b> = (fixos + lucro desejado ou custo de oportunidade) / MCu.</li><li><b>PE financeiro</b> = (fixos − depreciação e outros gastos não desembolsáveis + dívidas a pagar) / MCu.</li><li>GAO = %Δ lucro operacional / %Δ vendas; GAF = %Δ lucro líquido / %Δ LAJIR; GAT = GAO × GAF.</li><li>Estrutura de capital: participação de capital de terceiros (CT/PL), composição do endividamento (PC/CT), imobilização do PL (ANC sem RLP / PL).</li></ul>`]],
   [["Preço R$ 50; custo variável R$ 30; custos fixos R$ 40.000. O ponto de equilíbrio contábil é:", ["800 un", "1.333 un", "2.000 un", "4.000 un", "1.000 un"], 2, "40.000/20."],
-   ["Com os mesmos dados e depreciação de R$ 10.000 incluída nos fixos, o PE financeiro (sem dívidas) é:", ["1.000 un", "1.500 un", "2.000 un", "2.500 un", "500 un"], 1, "(40.000 − 10.000)/20."],
+   ["Preço R$ 50; custo variável R$ 30; custos fixos R$ 40.000, dos quais R$ 10.000 são depreciação. O ponto de equilíbrio financeiro (sem dívidas) é:", ["1.000 un", "1.500 un", "2.000 un", "2.500 un", "500 un"], 1, "(40.000 − 10.000)/20."],
    ["O índice de composição do endividamento mede:", ["quanto do PL está imobilizado.", "a parcela das dívidas que vence no curto prazo.", "a liquidez imediata.", "o giro do ativo.", "a margem líquida."], 1, "PC / capital de terceiros."]],
   [["MCu", "Preço − variáveis"], ["PE contábil", "Fixos / MCu"], ["PE financeiro", "(Fixos − não desembolsáveis)/MCu"], ["Composição do endividamento", "PC / capital de terceiros"]]],
 
