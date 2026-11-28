@@ -1,0 +1,10 @@
+MEU CANTINHO DE ESTUDOS · Receita Federal
+
+Como abrir no computador: dê dois cliques em index.html (abre no navegador, funciona sem internet).
+Não precisa de conta do Claude nem de login.
+
+O progresso (edital marcado, questões, flashcards, simulados, post-its) fica salvo no próprio navegador.
+Use Ajustes > Baixar backup de vez em quando, e Restaurar backup para levar o progresso para outro aparelho.
+
+Para atualizar o conteúdo (resumos e questões novas), basta substituir a pasta "dados" pela versão nova.
+O progresso não se perde ao atualizar.
