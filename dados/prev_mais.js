@@ -38,6 +38,6 @@ MAIS("PREV-A07", [
 ]);
 MAIS("PREV-A10", [
   ["Extinção da punibilidade e perdão", `<ul><li><b>Apropriação indébita</b> (art. 168-A) e <b>sonegação</b> (art. 337-A): extingue-se a punibilidade se o agente declarar, confessar e pagar espontaneamente antes do início da ação fiscal.</li><li>O pagamento integral do débito, inclusive acessórios, extingue a punibilidade a qualquer tempo, segundo a jurisprudência e a Lei 10.684/2003.</li><li>O parcelamento suspende a pretensão punitiva se pedido antes do recebimento da denúncia.</li><li>O juiz pode deixar de aplicar a pena ou aplicar só multa se o agente for primário, de bons antecedentes, e o valor for igual ou inferior ao mínimo para ajuizamento de execução fiscal.</li></ul>
-${T("Cai muito", "hot", "Crimes materiais contra a ordem tributária, como a sonegação previdenciária, só se tipificam após o lançamento definitivo (Súmula Vinculante 24). A apropriação indébita do art. 168-A, segundo o STF, também exige a constituição definitiva do crédito.")}`]
+${T("Cai muito", "hot", "Crimes materiais contra a ordem tributária, como a sonegação previdenciária, só se tipificam após o lançamento definitivo (Súmula Vinculante 24).")}`]
 ]);
 })();
