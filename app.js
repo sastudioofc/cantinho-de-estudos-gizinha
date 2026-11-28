@@ -195,7 +195,7 @@
     const f = refFor(q);
     if (!f) return "";
     const n = aulaOf(q); let pre = "";
-    if (n != null) { const ant = aulaStats(q.disc).find(a => a.n < n && matOf(q.disc, a.n) === matOf(q.disc, n) && a.resp === 0); if (ant) pre = `<br><span class="note">⚠️ Base recomendada antes: <a href="#resumos/${esc(f.r.id.replace(/\d+$/, String(ant.n).padStart(2, "0")))}">${esc(resumoTitulo(q.disc, ant.n))}</a> (ainda não praticada).</span>`; }
+    if (n != null && ["PT", "RLM", "EST", "CONT", "ANDC", "CONST", "ADM"].includes(q.disc)) { const ant = aulaStats(q.disc).find(a => a.n === n - 1 && matOf(q.disc, a.n) === matOf(q.disc, n) && a.resp === 0); if (ant) pre = `<br><span class="note">⚠️ Base recomendada antes: <a href="#resumos/${esc(f.r.id.replace(/\d+$/, String(ant.n).padStart(2, "0")))}">${esc(resumoTitulo(q.disc, ant.n))}</a> (ainda não praticada).</span>`; }
     return `<div class="ref"><span class="ic">📖</span><span><b>Onde estudar:</b> <a href="#resumos/${esc(f.r.id)}/${f.i}">${esc(f.r.titulo)} › ${esc(f.sec.h)}</a>${f.r.fonte ? `<br><span class="note">Aprofundar no PDF: ${esc(f.r.fonte)}</span>` : ""}${pre}</span></div>`;
   }
 

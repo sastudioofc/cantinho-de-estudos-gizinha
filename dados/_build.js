@@ -20,3 +20,8 @@ window.MAIS = function (rid, secs) {
   const r = window.CONTEUDO.resumos.find(x => x.id === rid);
   if (r) secs.forEach(([h, html]) => r.secoes.push({ h, html }));
 };
+/* EXP({id: "explicação"}) substitui a explicação de questões já criadas. Não citar letras: as alternativas são embaralhadas. */
+window.EXP = function (map) {
+  const Q = window.CONTEUDO.questoes;
+  Object.keys(map).forEach(id => { const q = Q.find(x => x.id === id); if (q) q.exp = map[id]; });
+};
