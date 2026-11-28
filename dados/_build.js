@@ -15,3 +15,8 @@ window.ADDQ = function (disc, n, qs) {
   let k = C.questoes.filter(q => q.id.startsWith(pre)).reduce((m, q) => Math.max(m, +q.id.slice(pre.length) || 0), 0);
   qs.forEach(q => { k++; C.questoes.push({ id: pre + String(k).padStart(2, "0"), disc, tema: q[4] || (r ? r.titulo.replace(/^.*?Aulas? [^·]*· /, "") : ""), s: q[0], o: q[1], a: q[2], exp: q[3], src: "Inédita · " + (r ? r.fonte.replace(/^Estratégia · [^·]+ · /, "") : "Aula " + nn), res: rid }); });
 };
+/* MAIS(resumoId, [[titulo, html], ...]) acrescenta seções a um resumo já criado (aprofundamento). */
+window.MAIS = function (rid, secs) {
+  const r = window.CONTEUDO.resumos.find(x => x.id === rid);
+  if (r) secs.forEach(([h, html]) => r.secoes.push({ h, html }));
+};

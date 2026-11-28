@@ -142,6 +142,9 @@ details.sec>summary .tag{flex:none}
 .postit.c0,.sw.c0{background:#ffe3ef;color:#4a1f35} .postit.c1,.sw.c1{background:#ece3ff;color:#2e2150} .postit.c2,.sw.c2{background:#fff1cf;color:#4a3606} .postit.c3,.sw.c3{background:#dff5ea;color:#173d2c}
 .seg .sw{width:30px;height:30px;padding:0;border:2px solid var(--line)} .seg .sw[aria-pressed="true"]{outline:3px solid var(--rose);outline-offset:2px}
 textarea{width:100%;box-sizing:border-box}
+.hbtns{display:flex;gap:6px;align-items:center}
+.hbtns img{width:18px;height:18px;border-radius:50%;vertical-align:-4px;margin-right:4px}
+.syncok{color:var(--ok);font-weight:700}
 
 .postit .src{font-size:12px;opacity:.7}
 .postit .btn{align-self:flex-start;background:rgba(255,255,255,.6);color:inherit;border-color:rgba(0,0,0,.15);padding:4px 12px;font-size:13px}
@@ -174,7 +177,7 @@ table.sched tr.now td{background:var(--rose-soft)}
 <header><div class="bar">
   <div class="brand">
     <div><b id="hname">Meu Cantinho de Estudos</b><small id="hsub">Receita Federal</small></div>
-    <button id="theme" aria-label="Alternar tema">🌙</button>
+    <div class="hbtns"><button id="login" hidden>Entrar</button><button id="theme" aria-label="Alternar tema">🌙</button></div>
   </div>
   <nav id="nav">
     <a href="#inicio">Início</a><a href="#edital">Edital</a><a href="#resumos">Resumos</a><a href="#questoes">Questões</a><a href="#simulado">Simulados</a><a href="#flashcards">Flashcards</a><a href="#erros">Caderno de erros</a><a href="#mural">Post-its</a><a href="#desempenho">Desempenho</a><a href="#ajustes">Ajustes</a>
@@ -196,6 +199,8 @@ table.sched tr.now td{background:var(--rose-soft)}
 <script src="dados/legt-irpj-outros.js"></script>
 <script src="dados/prev.js"></script>
 <script src="dados/pt.js"></script>
+<script src="dados/pt_mais1.js"></script>
+<script src="dados/pt_mais2.js"></script>
 <script src="dados/ref.js"></script>
 <script src="dados/reforco.js"></script>
 <script src="dados/rlm.js"></script>
@@ -220,5 +225,7 @@ table.sched tr.now td{background:var(--rose-soft)}
 <script src="dados/tribj.js"></script>
 <script src="dados/zz_topicos.js"></script>
 <script src="app.js"></script>
+<script src="firebase-config.js"></script>
+<script src="sync.js"></script>
 </body>
 </html>

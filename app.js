@@ -24,7 +24,9 @@
   const blank = { nome: "", cargo: "AT", prova: "", tema: "light", topicos: {}, resumos: {}, resp: {}, postits: [], fc: {}, sims: [], simAtual: null };
   let S;
   try { S = Object.assign({}, blank, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { S = Object.assign({}, blank); }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { alert("Não consegui salvar o progresso neste navegador."); } };
+  const save = (fromSync) => { S._at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { alert("Não consegui salvar o progresso neste navegador."); } if (!fromSync && window.onCantinhoSave) window.onCantinhoSave(S); };
+  /* ponte para a sincronização (sync.js) */
+  window.CANTINHO = { get: () => S, set: (o) => { S = Object.assign({}, blank, o); localStorage.setItem(KEY, JSON.stringify(S)); applyTheme(); route(); }, blank: () => Object.assign({}, blank) };
 
   const cargo = () => C.cargos[S.cargo] || C.cargos.AT;
   const discs = () => cargo().disciplinas;
@@ -454,12 +456,14 @@
         <div class="small">Cargo <div class="seg" id="ac">${Object.keys(C.cargos).map(k => `<button aria-selected="${k === S.cargo}" data-k="${k}">${esc(C.cargos[k].nome)}</button>`).join("")}</div></div>
         <label class="small">Data da prova (quando sair) <input type="date" id="ap" value="${esc(S.prova)}"></label>
         <div class="row"><button class="btn primary" id="as">Salvar</button><span class="note" id="am"></span></div></div>
+      <div class="panel stack" id="conta"><h3>Conta e sincronização</h3><div class="small muted">Carregando…</div></div>
       <div class="panel stack"><h3>Backup do progresso</h3>
         <div class="small">O progresso fica guardado só neste navegador. Baixe um backup de vez em quando, e use-o para levar o progresso para outro computador ou celular.</div>
         <div class="row"><button class="btn" id="ex">Baixar backup</button><label class="btn">Restaurar backup<input type="file" id="im" accept=".json" hidden></label></div></div>
       <div class="panel stack"><h3>Conteúdo</h3><div class="small">Versão do conteúdo: <span class="num">${esc(C.versao)}</span> · ${C.resumos.length} resumo(s), ${C.questoes.length} questões, ${C.flashcards.length} flashcards.</div>
         <div class="row"><button class="btn" id="rs">Apagar todo o progresso</button></div></div>
     </section>`;
+    if (window.renderConta) window.renderConta($("#conta", el)); else $("#conta", el).innerHTML = `<h3>Conta e sincronização</h3><div class="small muted">O login com Google ainda não foi ativado. Por enquanto, use o backup abaixo para levar o progresso entre aparelhos.</div>`;
     let cg = S.cargo;
     el.querySelectorAll("#ac button").forEach(b => b.onclick = () => { cg = b.dataset.k; el.querySelectorAll("#ac button").forEach(x => x.setAttribute("aria-selected", x === b)); });
     $("#as", el).onclick = () => { S.nome = $("#an", el).value.trim(); S.cargo = cg; S.prova = $("#ap", el).value; save(); applyTheme(); $("#am", el).textContent = "Salvo 💖"; };
