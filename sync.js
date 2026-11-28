@@ -61,6 +61,7 @@
     const b2 = el.querySelector("#sx"); if (b2) b2.onclick = logout;
     const b3 = el.querySelector("#sy"); if (b3) b3.onclick = pull;
   };
+  { const c0 = document.getElementById("conta"); if (c0) window.renderConta(c0); }
   paint();
   Promise.all([load(base + "firebase-app-compat.js")]).then(() => Promise.all([load(base + "firebase-auth-compat.js"), load(base + "firebase-firestore-compat.js")])).then(() => {
     firebase.initializeApp(cfg);
