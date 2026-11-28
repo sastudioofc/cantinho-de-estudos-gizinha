@@ -98,8 +98,51 @@ details.sec .in{padding:0 16px 16px;display:flex;flex-direction:column;gap:10px}
 .call.trap{background:var(--bad-soft)} .call.trap .ic{color:var(--bad)}
 .call.tip{background:var(--ok-soft)} .call.tip .ic{color:var(--ok)}
 .postit{background:#ffe3ef;color:#4a1f35;border-radius:6px;padding:14px 16px;box-shadow:0 3px 8px rgba(0,0,0,.1);display:flex;flex-direction:column;gap:8px}
-.postit:nth-child(3n+2){background:#ece3ff;color:#2e2150} .postit:nth-child(3n){background:#fff1cf;color:#4a3606}
 .postit .pt{white-space:pre-wrap;font-weight:600}
+details.sec>summary>span:first-child{flex:1;min-width:0;text-align:left}
+details.sec>summary .tag{flex:none}
+.lbl{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700;color:var(--muted)}
+.lbl select{width:100%;font-size:16px;font-weight:600;color:var(--ink)}
+.tabs button{flex:1;min-width:max-content}
+.badge{background:var(--bad);color:#fff;border-radius:999px;padding:0 7px;font-size:12px;margin-left:4px}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.dcard{display:flex;flex-direction:column;gap:6px;text-align:left;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:12px 14px;cursor:pointer;font:inherit}
+.dcard:hover{border-color:var(--rose)}
+.tcard{display:flex;flex-direction:column;gap:10px;border-left:4px solid var(--rose)}
+.tc-top{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.tc-top select{flex:1;min-width:0;max-width:60%;font-size:14px}
+.tc-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.tc-stats div{background:var(--bg);border-radius:12px;padding:8px 4px;display:flex;flex-direction:column}
+.tc-stats b{font-size:20px;color:var(--lilac)}
+.btn.sm{padding:6px 12px;font-size:14px}
+.qcard{gap:14px}
+.qhead{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-weight:700;color:var(--rose)}
+.meter.thin{height:5px}
+.qmeta{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.stem{font-size:17px;line-height:1.6}
+.fbox{border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.fbox.ok{background:var(--ok-soft);border:1px solid var(--ok)} .fbox.bad{background:var(--bad-soft);border:1px solid var(--bad)}
+.fbox .fh{font-weight:700;font-size:17px} .fbox.ok .fh{color:var(--ok)} .fbox.bad .fh{color:var(--bad)}
+.fbox .fexp{white-space:pre-wrap;color:var(--ink)}
+.fbox .ref{margin-top:0;background:var(--surface)}
+.actions{padding-top:4px}
+.res h4{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pin{border:0;background:transparent;cursor:pointer;font-size:15px;opacity:.55;padding:2px 6px;border-radius:8px}
+.pin:hover{opacity:1;background:var(--rose-soft)}
+.revq{background:var(--lilac-soft);border-radius:12px;padding:6px 14px 10px}
+.revq ul{padding-left:18px} .revq li{margin:6px 0}
+[data-theme="dark"] .revq{background:#352a45}
+.postit .ph{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:15px}
+.postit .pill{font-size:11px;background:rgba(0,0,0,.12);border-radius:999px;padding:1px 8px}
+.postit .pq{font-size:13px;opacity:.85}
+.postit .pr{font-size:14px;font-weight:700}
+.postit .pt{font-weight:500;font-size:14px;border-top:1px dashed rgba(0,0,0,.2);padding-top:8px}
+.postit .pa{display:flex;gap:6px;flex-wrap:wrap}
+.postit input,.postit textarea{background:rgba(255,255,255,.7);color:inherit;border:1px solid rgba(0,0,0,.2)}
+.postit.c0,.sw.c0{background:#ffe3ef;color:#4a1f35} .postit.c1,.sw.c1{background:#ece3ff;color:#2e2150} .postit.c2,.sw.c2{background:#fff1cf;color:#4a3606} .postit.c3,.sw.c3{background:#dff5ea;color:#173d2c}
+.seg .sw{width:30px;height:30px;padding:0;border:2px solid var(--line)} .seg .sw[aria-pressed="true"]{outline:3px solid var(--rose);outline-offset:2px}
+textarea{width:100%;box-sizing:border-box}
+
 .postit .src{font-size:12px;opacity:.7}
 .postit .btn{align-self:flex-start;background:rgba(255,255,255,.6);color:inherit;border-color:rgba(0,0,0,.15);padding:4px 12px;font-size:13px}
 .mural{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}

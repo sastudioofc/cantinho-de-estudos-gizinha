@@ -121,17 +121,28 @@
     const list = C.resumos.filter(r => discIds().has(r.disc) && (!resDisc || r.disc === resDisc));
     el.innerHTML = `<section class="stack">
       <div class="row"><select id="rd"><option value="">Todas as matérias</option>${discs().map(d => `<option value="${d.id}" ${d.id === resDisc ? "selected" : ""}>${esc(d.nome)}</option>`).join("")}</select></div>
-      ${list.length ? list.map(r => `<details class="sec" ${r.id === linkR ? "open" : ""} id="res-${esc(r.id)}"><summary><span>${S.resumos[r.id] ? "✅ " : ""}${esc(r.titulo)}<br><span class="note">${esc(discName(r.disc))}${r.fonte ? " · " + esc(r.fonte) : ""}</span></span></summary>
-        <div class="in res">${r.secoes.map((s, si) => `<h4 id="res-${esc(r.id)}-${si}" class="${r.id === linkR && String(si) === linkS ? "alvo" : ""}">${esc(s.h)}</h4>${s.html}`).join("")}
+      ${list.length ? list.map(r => `<details class="sec" ${r.id === linkR ? "open" : ""} id="res-${esc(r.id)}"><summary><span>${S.resumos[r.id] ? "✅ " : ""}${esc(r.titulo)}<br><span class="note">${resDisc ? "" : esc(discName(r.disc)) + " · "}${r.fonte ? "Material: " + esc(r.fonte.replace(/^Estratégia · [^·]+ · /, "")) + " do Estratégia" : ""}</span></span></summary>
+        <div class="in res">${r.secoes.map((s, si) => `<h4 id="res-${esc(r.id)}-${si}" class="${r.id === linkR && String(si) === linkS ? "alvo" : ""}"><span>${esc(s.h)}</span><button class="pin" data-pin="${esc(r.id)}" data-si="${si}" title="Guardar esta parte num post-it">📌</button></h4>${s.html}`).join("")}
+        ${extrasResumo(r)}
         <div class="row"><button class="btn ${S.resumos[r.id] ? "" : "primary"}" data-r="${esc(r.id)}">${S.resumos[r.id] ? "Desmarcar" : "Marcar como estudado"}</button></div></div></details>`).join("")
         : `<div class="panel empty"><div class="e">📚</div>Os resumos desta matéria entram assim que os PDFs do Estratégia forem organizados.</div>`}
     </section>`;
     $("#rd", el).onchange = e => { resDisc = e.target.value; location.hash = "#resumos"; route(); };
     if (linkR) { const t = document.getElementById("res-" + linkR + "-" + (linkS || 0)) || document.getElementById("res-" + linkR); if (t) setTimeout(() => t.scrollIntoView({ behavior: "smooth", block: "start" }), 60); }
+    el.querySelectorAll("[data-pin]").forEach(b => b.onclick = e => { e.preventDefault(); const r = C.resumos.find(x => x.id === b.dataset.pin), sc = r.secoes[+b.dataset.si]; const tmp = document.createElement("div"); tmp.innerHTML = sc.html.replace(/<li>/g, "\n• ").replace(/<br\s*\/?>/g, "\n").replace(/<\/t[dh]>/g, " | ").replace(/<\/tr>/g, "\n").replace(/<\/p>/g, "\n");
+      S.postits.push({ titulo: sc.h, disc: r.disc, t: tmp.textContent.trim(), link: r.id + "/" + b.dataset.si, src: discName(r.disc) + " · " + r.titulo.split(" · ")[0], at: today(), cor: S.postits.length % 4 }); save(); b.textContent = "✓"; b.disabled = true; });
+    el.querySelectorAll("[data-pr]").forEach(b => b.onclick = () => { const [d, n] = b.dataset.pr.split(":"); F.disc = d; F.modo = "trilha"; const cur = aulaAtual(d); F.aula = cur && cur.n === +n ? null : +n; qIdx = 0; location.hash = "#questoes"; });
     el.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { const id = b.dataset.r; if (S.resumos[id]) delete S.resumos[id]; else S.resumos[id] = today(); save(); route(); });
   }
 
 
+
+  function extrasResumo(r) {
+    const m = /^(.*)-A(\d+)$/.exec(r.id); if (!m) return "";
+    const pre = m[1] + m[2] + "-", fcs = C.flashcards.filter(f => f.id.startsWith("F" + pre)), nq = C.questoes.filter(q => q.id.startsWith(pre) || q.res === r.id).length;
+    return `${fcs.length ? `<div class="revq"><h4><span>⚡ Revisão rápida</span></h4><ul>${fcs.map(f => `<li><b>${esc(f.f)}</b><br><span>${esc(f.b)}</span></li>`).join("")}</ul></div>` : ""}
+      ${nq ? `<div class="row"><button class="btn soft" data-pr="${esc(r.disc)}:${+m[2]}">✍️ Praticar esta aula (${nq} questões)</button></div>` : ""}`;
+  }
 
   /* ---------- Trilha (ordem das aulas) ---------- */
   function aulaOf(q) { const m = /^([A-Z]+)(\d+)-/.exec(q.id || ""); return m ? +m[2] : null; }
@@ -185,23 +196,26 @@
   }
 
   /* ---------- Questões ---------- */
-  const F = { disc: "", tema: "", novas: false, modo: "trilha" };
-  let qIdx = 0;
+  const F = { disc: "", tema: "", novas: false, modo: "trilha", aula: null };
+  let qIdx = 0, sess = { n: 0, ok: 0 };
   function qPool() {
-    let base = myQ().filter(q => (!F.disc || q.disc === F.disc) && (!F.tema || q.tema === F.tema) && (!F.novas || !S.resp[q.id]));
-    if (F.modo === "trilha" && !F.tema) {
-      const atual = {}; discs().forEach(d => { const a = aulaAtual(d.id); if (a) atual[d.id] = a.n; });
-      base = base.filter(q => aulaOf(q) == null || aulaOf(q) === atual[q.disc]);
-      base.sort((x, y) => (S.resp[x.id] ? 1 : 0) - (S.resp[y.id] ? 1 : 0));
+    let base = myQ().filter(q => (!F.disc || q.disc === F.disc));
+    if (F.modo === "erros") return base.filter(q => S.resp[q.id] && S.resp[q.id].last !== q.a);
+    if (F.modo === "trilha") {
+      if (!F.disc) return [];
+      const a = F.aula != null ? { n: F.aula } : aulaAtual(F.disc);
+      base = base.filter(q => aulaOf(q) === (a && a.n));
+      return base.sort((x, y) => (S.resp[x.id] ? 1 : 0) - (S.resp[y.id] ? 1 : 0));
     }
-    return base;
+    return base.filter(q => (!F.tema || q.tema === F.tema) && (!F.novas || !S.resp[q.id]));
   }
   function record(q, i) {
     const r = S.resp[q.id] || { n: 0, ok: 0 };
     r.n++; if (i === q.a) r.ok++; r.last = i; r.at = today(); S.resp[q.id] = r; save();
   }
   function questionHTML(q, chosen, showRes) {
-    return `<div class="row"><span class="tag rose">${esc(discName(q.disc))}</span>${q.tema ? `<span class="tag">${esc(q.tema)}</span>` : ""}<span class="tag">${esc(q.src || "")}</span></div>
+    const n = aulaOf(q);
+    return `<div class="qmeta">${!F.disc || location.hash.indexOf("#erros") === 0 ? `<span class="tag rose">${esc(discName(q.disc))}</span>` : ""}<span class="note">${n != null ? "Aula " + String(n).padStart(2, "0") + " · " : ""}${esc(q.tema || "")}</span></div>
       <div class="stem">${esc(q.s)}</div>
       <ul class="alts">${q.o.map((o, i) => {
         let cls = "";
@@ -209,56 +223,91 @@
         return `<li><button class="alt ${cls}" data-i="${i}" ${showRes ? "disabled" : ""}><span class="k">${L[i]}</span><span>${esc(o)}</span></button></li>`;
       }).join("")}</ul>`;
   }
-  function trilhaBanner() {
-    if (F.modo !== "trilha" || F.tema) return "";
-    const ds = discs().filter(d => (!F.disc || d.id === F.disc) && aulaAtual(d.id));
-    if (!ds.length) return "";
-    return `<div class="panel trilha stack"><div><b>🧭 Trilha</b> <span class="note">Cada matéria segue a ordem das aulas. A próxima aula é liberada quando você responde 60% das questões da atual com 70% de acerto.</span></div>
-      ${ds.map(d => { const a = aulaAtual(d.id); const st = aulaStats(d.id); const i = st.findIndex(x => x.n === a.n); const prox = st[i + 1];
-        return `<div class="row trow"><span class="tag rose">${esc(d.nome)}</span><span>${esc(resumoTitulo(d.id, a.n))}</span><span class="note">${a.resp}/${a.tot} respondidas · ${a.pct}% de acerto · aula ${i + 1} de ${st.length}</span>
-        ${prox ? `<button class="btn" data-pula="${d.id}" data-n="${a.n}">Pular para a próxima</button>` : ""}${S.trilha && S.trilha[d.id] != null ? `<button class="btn" data-volta="${d.id}">Voltar ao início</button>` : ""}</div>`; }).join("")}</div>`;
+  function feedbackHTML(q, chosen) {
+    const ok = chosen === q.a;
+    return `<div class="fbox ${ok ? "ok" : "bad"}"><div class="fh">${ok ? "✅ Acertou!" : "❌ Errou. A correta é a letra " + L[q.a] + "."}</div>
+      ${q.exp ? `<div class="fexp"><b>Por quê:</b> ${esc(q.exp)}</div>` : ""}${!ok ? refHTML(q) : ""}</div>`;
+  }
+  function discPicker() {
+    return `<div class="dgrid">${discs().map(d => {
+      const st = aulaStats(d.id); if (!st.length) return "";
+      const a = aulaAtual(d.id); const i = st.findIndex(x => x.n === a.n); const feitas = st.filter(x => x.feita).length;
+      return `<button class="dcard" data-d="${d.id}"><b>${esc(d.nome)}</b><span class="note">Aula ${i + 1} de ${st.length}</span><div class="meter"><i style="width:${pct(feitas, st.length)}%"></i></div></button>`;
+    }).join("")}</div>`;
+  }
+  function trilhaCard() {
+    const st = aulaStats(F.disc); if (!st.length) return "";
+    const a = F.aula != null ? st.find(x => x.n === F.aula) : aulaAtual(F.disc);
+    const i = st.findIndex(x => x.n === a.n), need = Math.ceil(a.tot * 0.6);
+    const rid = F.disc + "-A" + String(a.n).padStart(2, "0");
+    const msg = a.feita ? "Aula concluída! A próxima já está liberada." : a.resp < need ? `Responda mais ${need - a.resp} questão(ões) para liberar a próxima aula.` : "Para liberar a próxima, chegue a 70% de acerto (refaça as que errou).";
+    return `<div class="panel tcard">
+      <div class="tc-top"><span class="tag rose">Aula ${i + 1} de ${st.length}</span><select id="fa" aria-label="Escolher aula">${st.map((x, j) => `<option value="${x.n}" ${x.n === a.n ? "selected" : ""}>${x.feita ? "✓ " : ""}${j + 1}. ${esc(resumoTitulo(F.disc, x.n).replace(/^.*?Aula \d+ · /, ""))}</option>`).join("")}</select></div>
+      <h3>${esc(resumoTitulo(F.disc, a.n).replace(/^.*?Aula \d+ · /, ""))}</h3>
+      <div class="tc-stats"><div><b class="num">${a.resp}/${a.tot}</b><span class="note">respondidas</span></div><div><b class="num">${a.resp ? a.pct + "%" : "–"}</b><span class="note">de acerto</span></div><div><b class="num">${pct(st.filter(x => x.feita).length, st.length)}%</b><span class="note">da matéria</span></div></div>
+      <div class="meter"><i style="width:${pct(Math.min(a.resp, need), need)}%"></i></div>
+      <div class="note">${msg}</div>
+      <div class="row"><a class="btn soft sm" href="#resumos/${esc(rid)}">📖 Ler o resumo da aula</a></div></div>`;
   }
   function questoes(el) {
     const temas = [...new Set(myQ().filter(q => !F.disc || q.disc === F.disc).map(q => q.tema).filter(Boolean))].sort();
+    const nErros = myQ().filter(q => (!F.disc || q.disc === F.disc) && S.resp[q.id] && S.resp[q.id].last !== q.a).length;
     const pool = qPool();
     if (qIdx >= pool.length) qIdx = 0;
     el.innerHTML = `<section class="stack">
-      <div class="row">
-        <select id="fd"><option value="">Todas as matérias</option>${discs().map(d => `<option value="${d.id}" ${d.id === F.disc ? "selected" : ""}>${esc(d.nome)}</option>`).join("")}</select>
-        <select id="ft"><option value="">Todos os temas</option>${temas.map(t => `<option ${t === F.tema ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
-        <label class="chk"><input type="checkbox" id="fn" ${F.novas ? "checked" : ""}> Só as que nunca respondi</label>
-        <select id="fm"><option value="trilha" ${F.modo === "trilha" ? "selected" : ""}>Modo trilha (na ordem das aulas)</option><option value="livre" ${F.modo === "livre" ? "selected" : ""}>Modo livre (tudo misturado)</option></select>
-      </div>${trilhaBanner()}<div id="qb"></div></section>`;
-    $("#fd", el).onchange = e => { F.disc = e.target.value; F.tema = ""; qIdx = 0; route(); };
-    $("#ft", el).onchange = e => { F.tema = e.target.value; qIdx = 0; route(); };
-    $("#fn", el).onchange = e => { F.novas = e.target.checked; qIdx = 0; route(); };
-    $("#fm", el).onchange = e => { F.modo = e.target.value; qIdx = 0; route(); };
-    el.querySelectorAll("[data-pula]").forEach(b => b.onclick = () => { S.trilha = S.trilha || {}; S.trilha[b.dataset.pula] = +b.dataset.n; save(); qIdx = 0; route(); });
-    el.querySelectorAll("[data-volta]").forEach(b => b.onclick = () => { S.trilha = S.trilha || {}; delete S.trilha[b.dataset.volta]; save(); qIdx = 0; route(); });
+      <div class="panel qbar stack">
+        <label class="lbl">Matéria<select id="fd"><option value="">${F.modo === "trilha" ? "Escolha uma matéria…" : "Todas as matérias"}</option>${discs().map(d => `<option value="${d.id}" ${d.id === F.disc ? "selected" : ""}>${esc(d.nome)}</option>`).join("")}</select></label>
+        <div class="seg tabs" id="fm">
+          <button data-m="trilha" aria-selected="${F.modo === "trilha"}">🧭 Trilha</button>
+          <button data-m="livre" aria-selected="${F.modo === "livre"}">🔀 Treino livre</button>
+          <button data-m="erros" aria-selected="${F.modo === "erros"}">🔁 Refazer erros${nErros ? ` <span class="badge">${nErros}</span>` : ""}</button>
+        </div>
+        <div class="note">${F.modo === "trilha" ? "Segue a ordem das aulas, uma de cada vez. A próxima libera com 60% das questões respondidas e 70% de acerto." : F.modo === "livre" ? "Questões misturadas, com filtro por tema." : "Só as questões que você errou. Acertou, ela sai da lista."}</div>
+        ${F.modo === "livre" ? `<div class="row"><select id="ft" style="flex:1;min-width:180px"><option value="">Todos os temas</option>${temas.map(t => `<option ${t === F.tema ? "selected" : ""}>${esc(t)}</option>`).join("")}</select><label class="chk"><input type="checkbox" id="fn" ${F.novas ? "checked" : ""}> Só as inéditas para mim</label></div>` : ""}
+      </div>
+      ${F.modo === "trilha" && !F.disc ? `<h3>Por qual matéria você quer começar?</h3>${discPicker()}` : F.modo === "trilha" ? trilhaCard() : ""}
+      <div id="qb"></div></section>`;
+    $("#fd", el).onchange = e => { F.disc = e.target.value; F.tema = ""; F.aula = null; qIdx = 0; route(); };
+    el.querySelectorAll("#fm button").forEach(b => b.onclick = () => { F.modo = b.dataset.m; F.aula = null; qIdx = 0; route(); });
+    el.querySelectorAll(".dcard").forEach(b => b.onclick = () => { F.disc = b.dataset.d; F.aula = null; qIdx = 0; route(); });
+    const fa = $("#fa", el); if (fa) fa.onchange = e => { const n = +e.target.value; const cur = aulaAtual(F.disc); F.aula = cur && cur.n === n ? null : n; qIdx = 0; route(); };
+    const ft = $("#ft", el); if (ft) ft.onchange = e => { F.tema = e.target.value; qIdx = 0; route(); };
+    const fn = $("#fn", el); if (fn) fn.onchange = e => { F.novas = e.target.checked; qIdx = 0; route(); };
     const box = $("#qb", el);
-    if (!pool.length) { box.innerHTML = `<div class="panel empty"><div class="e">✨</div>Nenhuma questão com esse filtro ainda. As questões chegam junto com os resumos.</div>`; return; }
+    if (F.modo === "trilha" && !F.disc) return;
+    if (!pool.length) { box.innerHTML = `<div class="panel empty"><div class="e">${F.modo === "erros" ? "🎀" : "✨"}</div>${F.modo === "erros" ? "Nenhum erro para refazer. Muito bem!" : "Nenhuma questão com esse filtro."}</div>`; return; }
+    if (F.modo === "trilha") qIdx = pool.findIndex(x => !S.resp[x.id]) >= 0 ? 0 : qIdx;
+    const nResp = pool.filter(x => S.resp[x.id]).length;
     const q = pool[qIdx];
     const draw = (chosen, done) => {
-      box.innerHTML = `<div class="panel stack"><div class="note">Questão ${qIdx + 1} de ${pool.length}</div>${questionHTML(q, chosen, done)}
-        ${done ? `<div class="fb ${chosen === q.a ? "ok" : "bad"}">${chosen === q.a ? "Acertou! 💖" : "Quase! A correta é a " + L[q.a] + "."}</div>${q.exp ? `<div class="exp">${esc(q.exp)}</div>` : ""}${chosen !== q.a ? refHTML(q) : ""}
-          <div class="row"><button class="btn primary" id="nx">Próxima</button><button class="btn soft" id="pi">Guardar regra num post-it</button></div>`
-        : `<div class="row"><button class="btn primary" id="ok" ${chosen == null ? "disabled" : ""}>Responder</button>${pool.length > 1 ? `<button class="btn" id="sk">Pular</button>` : ""}</div>`}</div>`;
+      box.innerHTML = `<div class="panel qcard stack">
+        <div class="qhead"><span class="num">Questão ${F.modo === "trilha" ? Math.min(nResp + 1, pool.length) : qIdx + 1} de ${pool.length}</span>${sess.n ? `<span class="note">Hoje nesta tela: ${sess.ok}/${sess.n} acertos</span>` : ""}</div>
+        <div class="meter thin"><i style="width:${pct(qIdx + (done ? 1 : 0), pool.length)}%"></i></div>
+        ${questionHTML(q, chosen, done)}
+        ${done ? feedbackHTML(q, chosen) + `<div class="row actions"><button class="btn primary" id="nx">Próxima questão →</button><button class="btn soft" id="pi">📌 Guardar num post-it</button></div>`
+        : `<div class="row actions"><button class="btn primary" id="ok" ${chosen == null ? "disabled" : ""}>Responder</button>${pool.length > 1 ? `<button class="btn" id="sk">Pular</button>` : ""}</div>`}</div>`;
       box.querySelectorAll(".alt:not(:disabled)").forEach(b => b.onclick = () => draw(+b.dataset.i, false));
       if (!done) {
-        const ok = $("#ok", box); if (ok) ok.onclick = () => { record(q, chosen); draw(chosen, true); };
+        const ok = $("#ok", box); if (ok) ok.onclick = () => { record(q, chosen); sess.n++; if (chosen === q.a) sess.ok++; draw(chosen, true); };
         const sk = $("#sk", box); if (sk) sk.onclick = () => { qIdx = (qIdx + 1) % pool.length; route(); };
       } else {
-        $("#nx", box).onclick = () => { if (!F.novas) qIdx = (qIdx + 1) % pool.length; route(); };
-        $("#pi", box).onclick = () => addPostit(q);
+        $("#nx", box).onclick = () => { if (F.modo === "livre" && !F.novas) qIdx = (qIdx + 1) % pool.length; else if (F.modo === "trilha") qIdx = qIdx + 1; route(); };
+        $("#pi", box).onclick = e => { addPostit(q, chosen); e.target.textContent = "📌 Guardado no mural ✓"; e.target.disabled = true; };
       }
+      if (done) box.querySelector(".fbox").scrollIntoView({ behavior: "smooth", block: "nearest" });
     };
     draw(null, false);
   }
-  function addPostit(q) {
-    const t = prompt("Escreva a regra que você quer lembrar:", q.exp || "");
-    if (t && t.trim()) { S.postits.push({ t: t.trim(), src: discName(q.disc) + (q.tema ? " · " + q.tema : "") + (refFor(q) ? " · " + refFor(q).r.titulo.split(" · ")[0] : ""), at: today() }); save(); }
+  function addPostit(q, chosen) {
+    const f = refFor(q);
+    S.postits.push({
+      titulo: q.tema || discName(q.disc), disc: q.disc,
+      t: (q.exp || "").trim(),
+      q: q.s.length > 220 ? q.s.slice(0, 217) + "…" : q.s, r: L[q.a] + ") " + q.o[q.a],
+      errou: chosen != null && chosen !== q.a,
+      link: f ? f.r.id + "/" + f.i : "", src: discName(q.disc) + (f ? " · " + f.r.titulo.split(" · ")[0] : ""), at: today(), cor: S.postits.length % 4
+    }); save();
   }
-
   /* ---------- Simulados (salva a cada resposta) ---------- */
   function simulado(el) {
     const sim = S.simAtual;
@@ -342,19 +391,45 @@
       ${done ? `<div class="fb ${chosen === q.a ? "ok" : "bad"}">${chosen === q.a ? "Agora foi! Saiu do caderno." : "Ainda não. A correta é a " + L[q.a] + "."}</div>${q.exp ? `<div class="exp">${esc(q.exp)}</div>` : ""}${refHTML(q)}<div class="row"><button class="btn primary" id="nx">Continuar</button><button class="btn soft" id="pi">Guardar regra num post-it</button></div>`
       : `<div class="row"><button class="btn primary" id="ok" ${chosen == null ? "disabled" : ""}>Responder</button></div>`}</div></section>`;
       el.querySelectorAll(".alt:not(:disabled)").forEach(b => b.onclick = () => draw(+b.dataset.i, false));
-      if (done) { $("#nx", el).onclick = route; $("#pi", el).onclick = () => addPostit(q); }
+      if (done) { $("#nx", el).onclick = route; $("#pi", el).onclick = e => { addPostit(q, chosen); e.target.textContent = "📌 Guardado no mural ✓"; e.target.disabled = true; }; }
       else $("#ok", el).onclick = () => { record(q, chosen); draw(chosen, true); };
     };
     draw(null, false);
   }
 
   /* ---------- Post-its ---------- */
+  let muralDisc = "";
+  function postitHTML(p, i) {
+    return `<div class="postit c${p.cor != null ? p.cor : i % 4}">
+      <div class="ph"><b>${esc(p.titulo || (p.src === "Minha anotação" ? "Minha anotação" : "Regra"))}</b>${p.errou ? `<span class="pill">errei</span>` : ""}</div>
+      ${p.q ? `<div class="pq">❓ ${esc(p.q)}</div><div class="pr">✔ ${esc(p.r)}</div>` : ""}
+      ${p.t ? `<div class="pt">${esc(p.t)}</div>` : ""}
+      <div class="src">${esc(p.src || "")}${p.at ? " · " + fmtDate(p.at) : ""}</div>
+      <div class="pa">${p.link ? `<a class="btn" href="#resumos/${esc(p.link)}">📖 Resumo</a>` : ""}<button class="btn" data-e="${i}">Editar</button><button class="btn" data-i="${i}">Tirar</button></div></div>`;
+  }
   function mural(el) {
-    el.innerHTML = `<section class="stack"><div class="muted small">Regras que você guardou nas correções. Releia na véspera da prova.</div>
-      <div class="panel row"><input type="text" id="nt" placeholder="Escreva uma regra nova..." style="flex:1;min-width:200px"><button class="btn primary" id="ad">Colar post-it</button></div>
-      ${S.postits.length ? `<div class="mural">${S.postits.map((p, i) => `<div class="postit"><div class="pt">${esc(p.t)}</div><div class="src">${esc(p.src || "")} · ${fmtDate(p.at)}</div><button class="btn" data-i="${i}">Tirar</button></div>`).join("")}</div>` : `<div class="panel empty"><div class="e">📝</div>Nenhum post-it ainda.</div>`}</section>`;
-    $("#ad", el).onclick = () => { const v = $("#nt", el).value.trim(); if (v) { S.postits.push({ t: v, src: "Minha anotação", at: today() }); save(); route(); } };
-    el.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { S.postits.splice(+b.dataset.i, 1); save(); route(); });
+    const ds = [...new Set(S.postits.map(p => p.disc).filter(Boolean))];
+    const list = S.postits.map((p, i) => [p, i]).filter(([p]) => !muralDisc || p.disc === muralDisc);
+    el.innerHTML = `<section class="stack"><div class="muted small">Regras que você guardou nas correções e nos resumos, com a questão e a resposta. Releia na véspera da prova.</div>
+      <div class="panel stack"><h3>Novo post-it</h3>
+        <input type="text" id="ntt" placeholder="Título (ex.: Crase antes de horas)">
+        <textarea id="nt" rows="3" placeholder="Escreva a regra com suas palavras..."></textarea>
+        <div class="row"><select id="nd"><option value="">Sem matéria</option>${discs().map(d => `<option value="${d.id}">${esc(d.nome)}</option>`).join("")}</select>
+        <div class="seg" id="nc">${[0, 1, 2, 3].map(c => `<button class="sw c${c}" data-c="${c}" aria-pressed="${c === 0}" aria-label="Cor ${c + 1}"></button>`).join("")}</div>
+        <button class="btn primary" id="ad" style="margin-left:auto">Colar post-it</button></div></div>
+      ${ds.length > 1 ? `<div class="row"><select id="md"><option value="">Todas as matérias (${S.postits.length})</option>${ds.map(d => `<option value="${d}" ${d === muralDisc ? "selected" : ""}>${esc(discName(d))} (${S.postits.filter(p => p.disc === d).length})</option>`).join("")}</select></div>` : ""}
+      ${list.length ? `<div class="mural">${list.map(([p, i]) => postitHTML(p, i)).join("")}</div>` : `<div class="panel empty"><div class="e">📝</div>Nenhum post-it ainda. Na correção de uma questão ou num resumo, toque em 📌 para guardar a regra aqui.</div>`}</section>`;
+    let cor = 0;
+    el.querySelectorAll("#nc button").forEach(b => b.onclick = () => { cor = +b.dataset.c; el.querySelectorAll("#nc button").forEach(x => x.setAttribute("aria-pressed", x === b)); });
+    const md = $("#md", el); if (md) md.onchange = e => { muralDisc = e.target.value; route(); };
+    $("#ad", el).onclick = () => { const v = $("#nt", el).value.trim(), tt = $("#ntt", el).value.trim(), d = $("#nd", el).value; if (v || tt) { S.postits.push({ titulo: tt, t: v, disc: d, src: d ? discName(d) + " · Minha anotação" : "Minha anotação", at: today(), cor }); save(); route(); } };
+    el.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { if (confirm("Tirar este post-it?")) { S.postits.splice(+b.dataset.i, 1); save(); route(); } });
+    el.querySelectorAll("[data-e]").forEach(b => b.onclick = () => {
+      const i = +b.dataset.e, p = S.postits[i], box = b.closest(".postit");
+      box.innerHTML = `<input type="text" class="et" value="${esc(p.titulo || "")}" placeholder="Título"><textarea class="ex" rows="5">${esc(p.t || "")}</textarea><div class="pa"><button class="btn" data-s>Salvar</button><button class="btn" data-x>Cancelar</button></div>`;
+      $("[data-s]", box).onclick = () => { p.titulo = $(".et", box).value.trim(); p.t = $(".ex", box).value.trim(); save(); route(); };
+      $("[data-x]", box).onclick = route;
+    });
   }
 
   /* ---------- Desempenho ---------- */
