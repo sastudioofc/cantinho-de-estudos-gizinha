@@ -87,7 +87,7 @@ ADD("RLM", "Raciocínio Lógico-Matemático", [
   ["Rotações e direções", `<p>Gire mentalmente usando a rosa dos ventos: Norte → (90° à direita) Leste → Sul → Oeste. Direita = sentido horário. Meia-volta = 180°.</p>
 <p>Em problemas de posição relativa (fila, mesa redonda), desenhe e fixe uma pessoa como referência.</p>`]],
   [["Uma pessoa olha para o Norte, gira 90° à direita e depois 180°. Para onde está olhando?", ["Norte", "Sul", "Leste", "Oeste", "Nordeste"], 3, "Norte → Leste → Oeste."],
-   ["Em uma mesa redonda com 6 lugares, Ana está em frente a Bia, e Caio está à direita de Ana. Quantos lugares separam Caio de Bia, pelo caminho mais curto?", ["0", "1", "2", "3", "4"], 1, "Com 6 lugares, entre Ana e Bia há 2 de cada lado; Caio está ao lado de Ana, então fica a 1 lugar de distância de Bia (há um assento entre eles)."]],
+   ["Em uma mesa redonda com 6 lugares, Ana está em frente a Bia, e Caio está à direita de Ana. Quantos lugares há entre Caio e Bia, pelo caminho mais curto?", ["0", "1", "2", "3", "4"], 1, "Com 6 lugares, entre Ana e Bia há 2 de cada lado; Caio está ao lado de Ana, então fica a 1 lugar de distância de Bia (há um assento entre eles)."]],
   [["Giro à direita", "Sentido horário: N → L → S → O"], ["Mesa redonda", "Fixe uma referência e desenhe"]]],
 
  [9, "Associação lógica", [
