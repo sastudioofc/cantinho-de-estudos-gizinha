@@ -295,7 +295,7 @@ ADD("ADMM", "Administração de Compras e Materiais", [
 <tr><td>Aéreo</td><td>Mais rápido e caro; cargas de alto valor</td></tr></table>
 <p>Intermodalidade (vários documentos) x multimodalidade (um único contrato e operador, o OTM).</p>`]],
   [["O transporte multimodal caracteriza-se por:", ["vários contratos, um por modal.", "um único contrato e um operador responsável por todo o percurso.", "uso de apenas um modal.", "ausência de documentação.", "ser exclusivo do aéreo."], 1, "Operador de Transporte Multimodal."],
-   ["O modal com menor custo por tonelada transportada, porém lento, é o:", ["aéreo.", "rodoviário.", "aquaviário.", "dutoviário.", "ferroviário de alta velocidade."], 2, "Grandes volumes."]],
+   ["Para grandes volumes de carga variada em longas distâncias, o modal com menor custo por tonelada, porém lento, é o:", ["aéreo.", "rodoviário.", "aquaviário.", "dutoviário.", "ferroviário de alta velocidade."], 2, "Grandes volumes."]],
   [["Multimodal", "Um contrato, um operador (OTM)"], ["Aquaviário", "Mais barato por tonelada, lento"]]],
 
  [7, "Logística e supply chain", [
