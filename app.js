@@ -46,7 +46,7 @@
   $("#theme").onclick = () => { S.tema = S.tema === "dark" ? "light" : "dark"; save(); applyTheme(); };
 
   /* ---------- roteamento ---------- */
-  const views = { inicio, edital, resumos, questoes, simulado, flashcards, erros, mural, desempenho, ajustes };
+  const views = { inicio, ciclo, edital, resumos, questoes, simulado, flashcards, erros, mural, desempenho, ajustes };
   let simTimer = null;
   function route() {
     clearInterval(simTimer);
@@ -85,8 +85,8 @@
         ${!S.nome ? `<div class="panel row" style="justify-content:space-between"><span>Oi! Coloca seu nome e o cargo em <b>Ajustes</b> para deixar a plataforma com a sua cara.</span><a class="btn soft" href="#ajustes">Abrir ajustes</a></div>` : ""}
         <div class="panel hero"><div class="count">${big}</div><div class="stack" style="gap:6px"><h1>${esc(title)}</h1><div class="muted small">${esc(desc)}</div></div></div>
         <div class="panel stack"><h3>Hoje</h3>
-          <div>${hoje ? "<ul style='margin:0;padding-left:20px'>" + hoje.tarefas.map(t => "<li>" + esc(t) + "</li>").join("") + "</ul>" : "<span class='muted'>O cronograma personalizado entra assim que o material do Estratégia for organizado. Enquanto isso, marque no <b>Edital</b> o que você já estudou.</span>"}</div>
-          <div class="row"><a class="btn primary" href="#questoes">Treinar questões</a><a class="btn" href="#resumos">Ler resumos</a><a class="btn" href="#flashcards">Flashcards${due ? " (" + due + ")" : ""}</a><a class="btn" href="#simulado">Simulado</a></div>
+          <div>${hoje ? "<ul style='margin:0;padding-left:20px'>" + hoje.tarefas.map(t => "<li>" + esc(t) + "</li>").join("") + "</ul>" : hojeCicloHTML()}</div>
+          <div class="row"><a class="btn primary" href="#ciclo">Estudar o ciclo de hoje</a><a class="btn" href="#questoes">Treinar questões</a><a class="btn" href="#resumos">Ler resumos</a><a class="btn" href="#flashcards">Flashcards${due ? " (" + due + ")" : ""}</a><a class="btn" href="#simulado">Simulado</a></div>
         </div>
         <div class="grid3">
           <div class="stat"><div class="v">${pct(td, tt)}%</div><div class="l">do edital estudado (${td}/${tt} tópicos)</div></div>
@@ -146,6 +146,115 @@
     const pre = m[1] + m[2] + "-", fcs = C.flashcards.filter(f => f.id.startsWith("F" + pre)), nq = C.questoes.filter(q => q.id.startsWith(pre) || q.res === r.id).length;
     return `${fcs.length ? `<div class="revq"><h4><span>⚡ Revisão rápida</span></h4><ul>${fcs.map(f => `<li><b>${esc(f.f)}</b><br><span>${esc(f.b)}</span></li>`).join("")}</ul></div>` : ""}
       ${nq ? `<div class="row"><button class="btn soft" data-pr="${esc(r.disc)}:${+m[2]}">✍️ Praticar esta aula (${nq} questões)</button></div>` : ""}`;
+  }
+
+  /* ---------- Ciclo de estudos ----------
+     Várias matérias em paralelo, em blocos de ~1h30, alternando entre elas.
+     Cada bloco: teoria da aula → ~20 questões → revisão da última vez. Domingo: revisão da semana com bateria de questões. */
+  const BASE6 = ["PT", "RLM", "CONST", "ADM", "TRIB", "CONT", "CONTA"];
+  const ORDEM = ["DADOS", "LEGT", "ANDC", "AUD", "EST", "EN", "TRIBJ", "REF", "PREV", "CI", "ADU", "ADMG", "ADMP", "ADMF", "ADMM"];
+  const PRE = { LEGT: ["TRIB"], TRIBJ: ["TRIB"], REF: ["TRIB"], ANDC: ["CONT", "CONTA"], AUD: ["CONTA", "CONT"], EST: ["RLM"] };
+  const DICA = { DADOS: "Se sobrar tempo, já inclua: leva mais tempo para pegar o jeito, então não deixe para depois do edital.", REF: "Vem depois de Tributário: sem essa base, fato gerador do IBS e da CBS não faz sentido.", AUD: "Contabilidade abre caminho para Auditoria.", ANDC: "Contabilidade abre caminho para Análise das Demonstrações.", LEGT: "Tributário abre caminho para Legislação Tributária.", TRIBJ: "A jurisprudência fica mais fácil depois da base de Tributário.", EST: "Raciocínio Lógico ajuda na base de Estatística." };
+  const HORAS = [[1.5, 1], [3, 2], [4, 3], [6, 4]];
+  const META_Q = 20;
+  function cic() {
+    S.ciclos = S.ciclos || {};
+    let c = S.ciclos[S.cargo];
+    const ids = discs().map(d => d.id);
+    if (!c) {
+      const at = BASE6.filter(id => ids.includes(id));
+      const fila = ORDEM.filter(id => ids.includes(id)).concat(ids.filter(id => !at.includes(id) && !ORDEM.includes(id)));
+      c = S.ciclos[S.cargo] = { blocos: 3, ativas: at, fila, feitas: [], pos: 0, dia: null, ult: {} };
+    }
+    return c;
+  }
+  const preOk = (c, id) => !PRE[id] || PRE[id].every(p => !discIds().has(p) || c.feitas.includes(p));
+  const preNome = id => (PRE[id] || []).filter(p => discIds().has(p)).map(discName).join(" e ");
+  const isDom = () => new Date(today() + "T12:00:00").getDay() === 0;
+  function qHoje(d) { const t = today(); return myQ().filter(q => q.disc === d && S.resp[q.id] && S.resp[q.id].at === t).length; }
+  function metaQ(d) { return Math.min(META_Q, myQ().filter(q => q.disc === d).length); }
+  function rid(d, n) { return d + "-A" + String(n).padStart(2, "0"); }
+  function diaDeHoje(c) {
+    const t = today();
+    if (c.dia && c.dia.data === t) return c.dia;
+    const carry = c.dia ? c.dia.blocos.filter(b => !b.done && c.ativas.includes(b.d)).map(b => b.d) : [];
+    const list = carry.slice();
+    let guard = 0;
+    while (list.length < Math.min(c.blocos, c.ativas.length) && guard++ < 50) { const d = c.ativas[c.pos % c.ativas.length]; c.pos++; if (!list.includes(d)) list.push(d); }
+    c.dia = { data: t, blocos: list.map(d => { const a = aulaAtual(d); return { d, aula: a ? a.n : null, t: false, q: false, r: c.ult[d] == null, done: false }; }) };
+    save();
+    return c.dia;
+  }
+  function irQuestoes(d, modo) { F.disc = d; F.modo = modo || "trilha"; F.aula = null; F.tema = ""; qIdx = 0; location.hash = "#questoes"; }
+  function bateriaSemana(c) {
+    const semana = new Set(); const ini = addDays(today(), -7);
+    myQ().forEach(q => { const r = S.resp[q.id]; if (r && r.at >= ini) semana.add(q.disc); });
+    const ds = semana.size ? [...semana] : c.ativas;
+    const pool = myQ().filter(q => ds.includes(q.disc));
+    const pri = q => { const r = S.resp[q.id]; return r && r.last !== q.a ? 0 : r ? 2 : 1; };
+    const ids = pool.map(q => [pri(q), Math.random(), q.id]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 30).map(x => x[2]);
+    if (!ids.length) return alert("Ainda não há questões das matérias desta semana.");
+    S.simAtual = { nome: "Revisão da semana", ids, ans: {}, i: 0, seg: 0, lim: 0, ini: today() };
+    save(); location.hash = "#simulado";
+  }
+  function blocoHTML(b, i) {
+    const d = b.d, nome = discName(d), st = aulaStats(d);
+    const a = b.aula != null ? st.find(x => x.n === b.aula) : null;
+    const tit = a ? resumoTitulo(d, a.n).replace(/^.*?Aula \d+ · /, "") : "";
+    const temRes = a && C.resumos.some(r => r.id === rid(d, a.n));
+    const tOk = b.t || (a && S.resumos[rid(d, a.n)]);
+    const qh = qHoje(d), mq = metaQ(d), qOk = b.q || (mq > 0 && qh >= mq) || mq === 0;
+    const u = cic().ult[d];
+    const done = tOk && qOk && b.r;
+    return `<div class="panel bloco ${done ? "feito" : ""}">
+      <div class="bh"><span class="tag rose">Bloco ${i + 1} · ~1h30</span><b>${esc(nome)}</b>${done ? `<span class="pill ok">✓ feito</span>` : ""}</div>
+      ${a ? `<div class="note">Aula ${st.findIndex(x => x.n === a.n) + 1} de ${st.length}: ${esc(tit)}</div>` : `<div class="note">Siga pelos resumos desta matéria.</div>`}
+      <ol class="passos">
+        <li class="${tOk ? "ok" : ""}"><label class="chk"><input type="checkbox" data-k="t" data-b="${i}" ${tOk ? "checked" : ""}> <b>Teoria da aula</b></label>${temRes ? `<a class="btn sm soft" href="#resumos/${esc(rid(d, a.n))}">📖 Abrir resumo</a>` : `<a class="btn sm soft" href="#resumos">📖 Resumos</a>`}</li>
+        <li class="${qOk ? "ok" : ""}"><label class="chk"><input type="checkbox" data-k="q" data-b="${i}" ${qOk ? "checked" : ""}> <b>~${META_Q} questões sobre ela</b></label>${mq ? `<span class="num small">${Math.min(qh, mq)}/${mq} hoje</span><button class="btn sm primary" data-go="${esc(d)}">Resolver</button>` : `<span class="note">sem questões ainda</span>`}</li>
+        <li class="${b.r ? "ok" : ""}"><label class="chk"><input type="checkbox" data-k="r" data-b="${i}" ${b.r ? "checked" : ""}> <b>Revisão da última vez</b></label>${u != null ? `${C.resumos.some(r => r.id === rid(d, u)) ? `<a class="btn sm soft" href="#resumos/${esc(rid(d, u))}">Reler aula anterior</a>` : ""}<button class="btn sm" data-err="${esc(d)}">Refazer erros</button>` : `<span class="note">primeira vez nesta matéria</span>`}</li>
+      </ol></div>`;
+  }
+  function ciclo(el) {
+    const c = cic();
+    const domingo = isDom() && !(c.domNormal === today());
+    const dia = domingo ? null : diaDeHoje(c);
+    if (dia) dia.blocos.forEach(b => { const a = b.aula != null ? b.aula : null; if (a != null && S.resumos[rid(b.d, a)]) b.t = true; if (metaQ(b.d) && qHoje(b.d) >= metaQ(b.d)) b.q = true; if (metaQ(b.d) === 0) b.q = true; const was = b.done; b.done = !!(b.t && b.q && b.r); if (b.done && !was) { c.ult[b.d] = b.aula; save(); } });
+    const fila = c.fila.filter(id => !c.ativas.includes(id) && !c.feitas.includes(id));
+    const prox = fila.find(id => preOk(c, id));
+    const nFeitos = dia ? dia.blocos.filter(b => b.done).length : 0;
+    el.innerHTML = `<section class="stack">
+      <div class="panel stack"><h2>Ciclo de estudos</h2>
+        <div class="small">Em vez de terminar uma matéria inteira antes da próxima (e esquecer a primeira), você estuda várias em paralelo, em blocos de cerca de 1h30, alternando entre elas. Se faltar um dia, o ciclo continua de onde parou.</div>
+        <div class="row small">Quanto tempo por dia? <div class="seg" id="hh">${HORAS.map(([h, n]) => `<button data-n="${n}" aria-selected="${c.blocos === n}">${String(h).replace(".5", "h30").replace(/^(\d+)$/, "$1h")} · ${n} matéria${n > 1 ? "s" : ""}</button>`).join("")}</div></div></div>
+      ${domingo ? `<div class="panel stack bloco"><div class="bh"><span class="tag rose">Domingo</span><b>Revisão da semana com bateria de questões</b></div>
+          <div class="small">Hoje não entra matéria nova. Faça uma bateria com as matérias que você estudou nos últimos 7 dias (primeiro as que você errou) e passe no caderno de erros.</div>
+          <div class="row"><button class="btn primary" id="bat">Começar bateria (até 30 questões)</button><a class="btn" href="#erros">Caderno de erros</a><a class="btn" href="#flashcards">Flashcards</a><button class="btn soft" id="dn">Hoje quero seguir o ciclo normal</button></div></div>`
+        : `<div class="row" style="justify-content:space-between"><h3>Hoje · ${nFeitos}/${dia.blocos.length} blocos</h3>${nFeitos === dia.blocos.length && dia.blocos.length ? `<span class="pill ok">Dia concluído 🌷</span>` : ""}</div>
+          ${dia.blocos.length ? dia.blocos.map(blocoHTML).join("") : `<div class="panel empty">Coloque pelo menos uma matéria no ciclo.</div>`}
+          <div class="note">Terminou a teoria? Resolva cerca de ${META_Q} questões sobre ela e revise o que estudou na última vez. São as questões que mostram o que a banca realmente cobra. Simulado completo fica para depois, quando você já tiver avançado no conteúdo.</div>`}
+      <div class="panel stack"><h3>Matérias no ciclo agora</h3>
+        <ul class="list">${c.ativas.map((id, k) => { const st = aulaStats(id); const f = st.filter(x => x.feita).length; const tudo = st.length && f === st.length; return `<li><span>${k + 1}. ${esc(discName(id))}${st.length ? ` <span class="note">· ${f}/${st.length} aulas${tudo ? " · trilha concluída!" : ""}</span>` : ""}</span><span class="row" style="gap:6px"><button class="btn sm ${tudo ? "primary" : ""}" data-fim="${id}">Terminei ✓</button><button class="btn sm" data-out="${id}" title="Tirar do ciclo">Tirar</button></span></li>`; }).join("")}</ul>
+        <div class="note">Terminou uma matéria? Entra outra: você não precisa fechar todas para avançar.${prox ? ` A próxima da fila é <b>${esc(discName(prox))}</b>.` : ""}</div></div>
+      ${fila.length ? `<div class="panel stack"><h3>Próximas da fila</h3><ul class="list">${fila.map(id => { const ok = preOk(c, id); return `<li><span>${ok ? "" : "🔒 "}${esc(discName(id))}${DICA[id] ? `<br><span class="note">${esc(DICA[id])}</span>` : ""}${!ok ? `<br><span class="note">Libera quando você terminar ${esc(preNome(id))}.</span>` : ""}</span>${ok ? `<button class="btn sm soft" data-in="${id}">Pôr no ciclo</button>` : ""}</li>`; }).join("")}</ul></div>` : ""}
+      ${c.feitas.length ? `<div class="panel stack"><h3>Já terminadas</h3><div class="row">${c.feitas.map(id => `<span class="tag">✓ ${esc(discName(id))} <button class="lnk" data-back="${id}" title="Voltar ao ciclo">↺</button></span>`).join("")}</div><div class="note">Continue revisando essas matérias nos domingos e no caderno de erros.</div></div>` : ""}
+    </section>`;
+    el.querySelectorAll("#hh button").forEach(b => b.onclick = () => { c.blocos = +b.dataset.n; if (c.dia && c.dia.data === today()) { const feitos = c.dia.blocos.filter(x => x.done || x.t || x.q); c.dia.blocos = c.dia.blocos.slice(0, Math.max(c.blocos, feitos.length)); let g = 0; while (c.dia.blocos.length < Math.min(c.blocos, c.ativas.length) && g++ < 50) { const d = c.ativas[c.pos % c.ativas.length]; c.pos++; if (!c.dia.blocos.some(x => x.d === d)) { const a = aulaAtual(d); c.dia.blocos.push({ d, aula: a ? a.n : null, t: false, q: false, r: c.ult[d] == null, done: false }); } } } save(); route(); });
+    el.querySelectorAll("[data-k]").forEach(x => x.onchange = () => { const b = dia.blocos[+x.dataset.b]; b[x.dataset.k] = x.checked; if (x.dataset.k === "t" && b.aula != null && C.resumos.some(r => r.id === rid(b.d, b.aula))) { if (x.checked) S.resumos[rid(b.d, b.aula)] = today(); else delete S.resumos[rid(b.d, b.aula)]; } save(); route(); });
+    el.querySelectorAll("[data-go]").forEach(x => x.onclick = () => irQuestoes(x.dataset.go, "trilha"));
+    el.querySelectorAll("[data-err]").forEach(x => x.onclick = () => irQuestoes(x.dataset.err, "erros"));
+    el.querySelectorAll("[data-fim]").forEach(x => x.onclick = () => { const id = x.dataset.fim; if (!confirm("Marcar " + discName(id) + " como terminada? Ela sai do ciclo e entra a próxima da fila.")) return; c.ativas = c.ativas.filter(y => y !== id); c.feitas.push(id); const nx = c.fila.find(y => !c.ativas.includes(y) && !c.feitas.includes(y) && preOk(c, y)); if (nx) c.ativas.push(nx); save(); route(); });
+    el.querySelectorAll("[data-out]").forEach(x => x.onclick = () => { const id = x.dataset.out; c.ativas = c.ativas.filter(y => y !== id); if (!c.fila.includes(id)) c.fila.unshift(id); save(); route(); });
+    el.querySelectorAll("[data-in]").forEach(x => x.onclick = () => { c.ativas.push(x.dataset.in); save(); route(); });
+    el.querySelectorAll("[data-back]").forEach(x => x.onclick = () => { const id = x.dataset.back; c.feitas = c.feitas.filter(y => y !== id); c.ativas.push(id); save(); route(); });
+    const bat = $("#bat", el); if (bat) bat.onclick = () => bateriaSemana(c);
+    const dn = $("#dn", el); if (dn) dn.onclick = () => { c.domNormal = today(); save(); route(); };
+  }
+  function hojeCicloHTML() {
+    const c = cic();
+    if (isDom() && c.domNormal !== today()) return `<div class="small">Domingo é dia de <b>revisão da semana com bateria de questões</b>.</div><div class="row"><a class="btn primary" href="#ciclo">Abrir o ciclo</a></div>`;
+    const dia = diaDeHoje(c);
+    return `<ul class="hoje">${dia.blocos.map(b => `<li>${b.done ? "✅" : "⬜"} <b>${esc(discName(b.d))}</b> <span class="note">teoria → ~${META_Q} questões → revisão</span></li>`).join("")}</ul>`;
   }
 
   /* ---------- Trilha (ordem das aulas) ---------- */
@@ -346,6 +455,7 @@
         <div class="row"><label class="small">Matéria <select id="sd"><option value="">Misturado (todas)</option>${discs().map(d => `<option value="${d.id}">${esc(d.nome)}</option>`).join("")}</select></label>
         <label class="small">Questões <input type="number" id="sn" min="1" value="${Math.min(20, total) || 1}" style="width:90px"></label>
         <label class="small">Minutos <input type="number" id="sm" min="0" value="40" style="width:90px"></label></div>
+        ${(() => { let f = 0, t = 0; discs().forEach(d => { const st = aulaStats(d.id); t += st.length; f += st.filter(x => x.feita).length; }); return t && f / t < 0.4 ? `<div class="note">💡 Dica: simulado completo fica para depois, quando você já tiver avançado no conteúdo. Por enquanto, priorize as ~20 questões por aula no <a href="#ciclo">ciclo de estudos</a>. Você já concluiu ${pct(f, t)}% das aulas.</div>` : ""; })()}
         <div class="note">Sorteia entre as ${total} questões disponíveis. Cada resposta é salva na hora: se fechar a página, dá para continuar de onde parou.</div>
         <div class="row"><button class="btn primary" id="go" ${total ? "" : "disabled"}>Começar</button></div></div>
       ${S.sims.length ? `<div class="panel stack"><h3>Simulados feitos</h3><div class="note">Toque num simulado para rever as questões, suas respostas e as explicações.</div><ul class="list">${S.sims.map((s, k) => [s, k]).reverse().map(([s, k]) => `<li><a class="simlink" href="#simulado/${k}"><span>${fmtDate(s.data)} · ${esc(s.nome)}</span><span class="num">${s.ok}/${s.n} (${pct(s.ok, s.n)}%) ›</span></a></li>`).join("")}</ul></div>` : ""}
