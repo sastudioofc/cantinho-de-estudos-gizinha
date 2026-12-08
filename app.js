@@ -4,7 +4,7 @@
   const C = window.CONTEUDO;
   /* embaralha as alternativas de forma fixa por questão (mesma ordem sempre), para o gabarito não ficar previsível */
   function embaralha(q) {
-    if (q.fixa || (q.priv && q.o.length < 3)) return;
+    if (q.fixa || q.priv) return; /* questões do Estratégia: o comentário do professor cita as letras, então a ordem original é mantida */
     let h = 2166136261; for (const ch of q.id) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
     const rnd = () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296;
     const idx = q.o.map((_, i) => i);
