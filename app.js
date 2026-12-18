@@ -46,7 +46,7 @@
   $("#theme").onclick = () => { S.tema = S.tema === "dark" ? "light" : "dark"; save(); applyTheme(); };
 
   /* ---------- roteamento ---------- */
-  const views = { inicio, ciclo, edital, resumos, questoes, simulado, flashcards, erros, mural, desempenho, ajustes };
+  const views = { inicio, ciclo, edital, discursiva, resumos, questoes, simulado, flashcards, erros, mural, desempenho, ajustes };
   let simTimer = null;
   function route() {
     clearInterval(simTimer);
@@ -60,7 +60,11 @@
   window.addEventListener("hashchange", route);
 
   /* ---------- helpers de progresso ---------- */
-  function topicStats(d) { const done = d.topicos.filter((t, i) => S.topicos[S.cargo + ":" + d.id + ":" + i]).length; return { done, total: d.topicos.length }; }
+  const tKey = (d, t) => S.cargo + ":" + d.id + ":" + t;
+  function topicStats(d) { const done = d.topicos.filter(t => S.topicos[tKey(d, t)]).length; return { done, total: d.topicos.length }; }
+  const grupos = () => cargo().grupos || [];
+  const grupoDe = id => grupos().find(g => g.discs.includes(id));
+  const provaData = () => S.prova || C.concurso.provaPrevista || "";
   function qStats(filterFn) {
     let ok = 0, n = 0;
     for (const q of myQ()) { if (filterFn && !filterFn(q)) continue; const r = S.resp[q.id]; if (r) { n++; if (r.last === q.a) ok++; } }
@@ -71,9 +75,9 @@
   /* ---------- Início ---------- */
   function inicio(el) {
     let big, title, desc;
-    if (S.prova) {
-      const days = Math.ceil((new Date(S.prova + "T08:00:00") - new Date()) / 864e5);
-      big = Math.max(0, days); title = "dias até a prova"; desc = "Prova em " + fmtDate(S.prova) + ".";
+    if (provaData()) {
+      const pd = provaData(); const days = Math.ceil((new Date(pd + "T08:00:00") - new Date()) / 864e5);
+      big = Math.max(0, days); title = "dias até a prova"; desc = "Prova em " + fmtDate(pd) + ", às 8h (Brasília). " + Math.max(0, Math.floor(days / 7)) + " semanas de estudo pela frente.";
     } else {
       big = "🌷"; title = "Edital previsto para dezembro"; desc = C.concurso.status;
     }
@@ -88,6 +92,7 @@
           <div>${hoje ? "<ul style='margin:0;padding-left:20px'>" + hoje.tarefas.map(t => "<li>" + esc(t) + "</li>").join("") + "</ul>" : hojeCicloHTML()}</div>
           <div class="row"><a class="btn primary" href="#ciclo">Estudar o ciclo de hoje</a><a class="btn" href="#questoes">Treinar questões</a><a class="btn" href="#resumos">Ler resumos</a><a class="btn" href="#flashcards">Flashcards${due ? " (" + due + ")" : ""}</a><a class="btn" href="#simulado">Simulado</a></div>
         </div>
+        ${(C.datas || []).filter(x => x[0] >= today()).length ? `<div class="panel stack"><h3>Próximas datas do concurso</h3><ul class="list">${C.datas.filter(x => x[0] >= today()).slice(0, 3).map(x => `<li><span>${esc(x[1])}</span><span class="num">${fmtDate(x[0])}</span></li>`).join("")}</ul><a class="small" href="#edital">Ver o edital completo</a></div>` : ""}
         <div class="grid3">
           <div class="stat"><div class="v">${pct(td, tt)}%</div><div class="l">do edital estudado (${td}/${tt} tópicos)</div></div>
           <div class="stat"><div class="v">${qs.n}</div><div class="l">questões respondidas</div></div>
@@ -100,22 +105,27 @@
 
   /* ---------- Edital verticalizado ---------- */
   function edital(el) {
-    const blocos = ["Básicos", "Específicos"];
+    const blocos = ["Básicos", "Específicos"], gs = grupos();
+    const topicHTML = d => d.topicos.map(t => `<label class="topic"><input type="checkbox" data-k="${esc(tKey(d, t))}" data-d="${d.id}" ${S.topicos[tKey(d, t)] ? "checked" : ""}><span>${esc(t)}</span></label>`).join("");
+    const discBox = d => { const s = topicStats(d); return `<div class="stack" style="gap:4px"><div class="row" style="justify-content:space-between"><b class="small">${esc(d.nome)}</b><span class="tag ${s.done === s.total ? "rose" : ""}" data-t="${d.id}">${s.done}/${s.total}</span></div>${topicHTML(d)}</div>`; };
+    const gStats = g => { let a = 0, b = 0; g.discs.forEach(id => { const d = discs().find(x => x.id === id); if (d) { const s = topicStats(d); a += s.done; b += s.total; } }); return { a, b }; };
+    const futuras = (C.datas || []);
     el.innerHTML = `<section class="stack">
       <div class="panel stack"><h2>${esc(cargo().nome)} · ${esc(C.concurso.banca)}</h2>
         <div class="small">${cargo().vagas} vagas · ${esc(cargo().remuneracao)}</div>
-        <div class="call hot"><span class="ic">Atenção</span><span>${esc(C.concurso.status)}</span></div>
-        <div class="note">${esc(C.concurso.criterio2022)}</div></div>
-      ${blocos.map(b => `<h3>Conhecimentos ${b}</h3>` + discs().filter(d => d.bloco === b).map(d => {
-        const s = topicStats(d);
-        return `<details class="sec"><summary><span>${esc(d.nome)}</span><span class="tag ${s.done === s.total ? "rose" : ""}">${s.done}/${s.total}</span></summary><div class="in">${d.topicos.map((t, i) => {
-          const k = S.cargo + ":" + d.id + ":" + i;
-          return `<label class="topic"><input type="checkbox" data-k="${esc(k)}" ${S.topicos[k] ? "checked" : ""}><span>${esc(t)}</span></label>`;
-        }).join("")}</div></details>`;
-      }).join("")).join("")}
+        <div class="call hot"><span class="ic">📢</span><span>${esc(C.concurso.status)}</span></div>
+        ${C.concurso.turnos ? `<div class="small">${esc(C.concurso.turnos)}</div>` : ""}
+        <div class="note">${esc(C.concurso.criterio2022)}</div>
+        ${cargo().discursiva ? `<div class="small"><b>Discursiva:</b> ${esc(cargo().discursiva)} <a href="#discursiva">Treinar</a></div>` : ""}</div>
+      ${gs.length ? blocos.map(b => { const gb = gs.filter(g => g.bloco === b); const nq = gb.reduce((x, g) => x + g.q, 0), pts = gb.reduce((x, g) => x + g.q * g.peso, 0);
+        return `<h3>Conhecimentos ${b} <span class="note">· ${nq} questões · ${pts} pontos · ${b === "Básicos" ? "manhã" : "tarde"}</span></h3>` + gb.map(g => { const st = gStats(g);
+          return `<details class="sec"><summary><span>${esc(g.nome)} <span class="note">· ${g.q} questões${g.peso > 1 ? " · peso " + g.peso : ""} · ${g.q * g.peso} pts</span></span><span class="tag ${st.a === st.b ? "rose" : ""}">${st.a}/${st.b}</span></summary><div class="in stack">${g.discs.map(id => discs().find(x => x.id === id)).filter(Boolean).map(discBox).join("")}</div></details>`; }).join(""); }).join("")
+      : blocos.map(b => `<h3>Conhecimentos ${b}</h3>` + discs().filter(d => d.bloco === b).map(d => { const s = topicStats(d); return `<details class="sec"><summary><span>${esc(d.nome)}</span><span class="tag ${s.done === s.total ? "rose" : ""}">${s.done}/${s.total}</span></summary><div class="in">${topicHTML(d)}</div></details>`; }).join("")).join("")}
+      ${futuras.length ? `<div class="panel stack"><h3>Cronograma do concurso</h3><table class="sched">${futuras.map(x => `<tr class="${x[0] === today() ? "now" : x[0] < today() ? "past" : ""}"><td class="num">${fmtDate(x[0])}</td><td>${esc(x[1])}</td></tr>`).join("")}</table></div>` : ""}
     </section>`;
-    el.querySelectorAll("input[data-k]").forEach(i => i.onchange = () => { if (i.checked) S.topicos[i.dataset.k] = today(); else delete S.topicos[i.dataset.k]; save(); const det = i.closest("details"); const d = discs().find(x => x.id === i.dataset.k.split(":")[1]); if (d) { const s = topicStats(d); det.querySelector(".tag").textContent = s.done + "/" + s.total; } });
+    el.querySelectorAll("input[data-k]").forEach(i => i.onchange = () => { if (i.checked) S.topicos[i.dataset.k] = today(); else delete S.topicos[i.dataset.k]; save(); const d = discs().find(x => x.id === i.dataset.d); const t = el.querySelector(`[data-t="${i.dataset.d}"]`); if (d && t) { const s = topicStats(d); t.textContent = s.done + "/" + s.total; } });
   }
+
 
   /* ---------- Resumos ---------- */
   let resDisc = "";
@@ -152,9 +162,9 @@
      Várias matérias em paralelo, em blocos de ~1h30, alternando entre elas.
      Cada bloco: teoria da aula → ~20 questões → revisão da última vez. Domingo: revisão da semana com bateria de questões. */
   const BASE6 = ["PT", "RLM", "CONST", "ADM", "TRIB", "CONT", "CONTA"];
-  const ORDEM = ["DADOS", "LEGT", "ANDC", "AUD", "EST", "EN", "TRIBJ", "REF", "PREV", "CI", "ADU", "ADMG", "ADMP", "ADMF", "ADMM"];
-  const PRE = { LEGT: ["TRIB"], TRIBJ: ["TRIB"], REF: ["TRIB"], ANDC: ["CONT", "CONTA"], AUD: ["CONTA", "CONT"], EST: ["RLM"] };
-  const DICA = { DADOS: "Se sobrar tempo, já inclua: leva mais tempo para pegar o jeito, então não deixe para depois do edital.", REF: "Vem depois de Tributário: sem essa base, fato gerador do IBS e da CBS não faz sentido.", AUD: "Contabilidade abre caminho para Auditoria.", ANDC: "Contabilidade abre caminho para Análise das Demonstrações.", LEGT: "Tributário abre caminho para Legislação Tributária.", TRIBJ: "A jurisprudência fica mais fácil depois da base de Tributário.", EST: "Raciocínio Lógico ajuda na base de Estatística." };
+  const ORDEM = ["LEGT", "ADU", "PREV", "DADOS", "AUD", "EST", "EN", "ADMG", "ADMP", "FINP", "REF", "TRIBJ", "CI", "ANDC", "ADMF", "ADMM"];
+  const PRE = { TRIBJ: ["TRIB"], REF: ["TRIB"], ANDC: ["CONT", "CONTA"], AUD: ["CONTA", "CONT"], EST: ["RLM"] };
+  const DICA = { DADOS: "Se sobrar tempo, já inclua: leva mais tempo para pegar o jeito, então não deixe para depois do edital.", REF: "Vem depois de Tributário: sem essa base, fato gerador do IBS e da CBS não faz sentido.", AUD: "Contabilidade abre caminho para Auditoria.", ANDC: "Contabilidade abre caminho para Análise das Demonstrações.", LEGT: "22 questões com peso 2 (44 pontos): com o edital na rua, entra logo depois da base.", ADU: "22 questões com peso 2 (44 pontos): a maior fatia da prova, junto com Legislação Tributária.", PREV: "Divide com Tributário as 20 questões de peso 2 e é tema da discursiva.", FINP: "Novidade do edital: entra no grupo de Administração Geral e Pública.", TRIBJ: "A jurisprudência fica mais fácil depois da base de Tributário.", EST: "Raciocínio Lógico ajuda na base de Estatística." };
   const HORAS = [[1.5, 1], [3, 2], [4, 3], [6, 4]];
   const META_Q = 20;
   function cic() {
@@ -166,6 +176,10 @@
       const fila = ORDEM.filter(id => ids.includes(id)).concat(ids.filter(id => !at.includes(id) && !ORDEM.includes(id)));
       c = S.ciclos[S.cargo] = { blocos: 3, ativas: at, fila, feitas: [], pos: 0, dia: null, ult: {} };
     }
+    /* acompanha mudanças do edital: tira matérias que saíram e põe na fila as novas */
+    const ok = new Set(ids);
+    c.ativas = c.ativas.filter(id => ok.has(id)); c.feitas = c.feitas.filter(id => ok.has(id));
+    c.fila = ORDEM.filter(id => ok.has(id)).concat(ids.filter(id => !ORDEM.includes(id) && !BASE6.includes(id))).filter(id => !c.ativas.includes(id) && !c.feitas.includes(id)).concat(c.fila.filter(id => ok.has(id) && !ORDEM.includes(id) && !c.ativas.includes(id) && !c.feitas.includes(id))).filter((v, i, a) => a.indexOf(v) === i);
     return c;
   }
   const preOk = (c, id) => !PRE[id] || PRE[id].every(p => !discIds().has(p) || c.feitas.includes(p));
@@ -234,7 +248,7 @@
           ${dia.blocos.length ? dia.blocos.map(blocoHTML).join("") : `<div class="panel empty">Coloque pelo menos uma matéria no ciclo.</div>`}
           <div class="note">Terminou a teoria? Resolva cerca de ${META_Q} questões sobre ela e revise o que estudou na última vez. São as questões que mostram o que a banca realmente cobra. Simulado completo fica para depois, quando você já tiver avançado no conteúdo.</div>`}
       <div class="panel stack"><h3>Matérias no ciclo agora</h3>
-        <ul class="list">${c.ativas.map((id, k) => { const st = aulaStats(id); const f = st.filter(x => x.feita).length; const tudo = st.length && f === st.length; return `<li><span>${k + 1}. ${esc(discName(id))}${st.length ? ` <span class="note">· ${f}/${st.length} aulas${tudo ? " · trilha concluída!" : ""}</span>` : ""}</span><span class="row" style="gap:6px"><button class="btn sm ${tudo ? "primary" : ""}" data-fim="${id}">Terminei ✓</button><button class="btn sm" data-out="${id}" title="Tirar do ciclo">Tirar</button></span></li>`; }).join("")}</ul>
+        <ul class="list">${c.ativas.map((id, k) => { const st = aulaStats(id); const f = st.filter(x => x.feita).length; const tudo = st.length && f === st.length; const g = grupoDe(id); return `<li><span>${k + 1}. ${esc(discName(id))}${g ? ` <span class="note">· ${g.q} q${g.peso > 1 ? " · peso " + g.peso : ""}</span>` : ""}${st.length ? ` <span class="note">· ${f}/${st.length} aulas${tudo ? " · trilha concluída!" : ""}</span>` : ""}</span><span class="row" style="gap:6px"><button class="btn sm ${tudo ? "primary" : ""}" data-fim="${id}">Terminei ✓</button><button class="btn sm" data-out="${id}" title="Tirar do ciclo">Tirar</button></span></li>`; }).join("")}</ul>
         <div class="note">Terminou uma matéria? Entra outra: você não precisa fechar todas para avançar.${prox ? ` A próxima da fila é <b>${esc(discName(prox))}</b>.` : ""}</div></div>
       ${fila.length ? `<div class="panel stack"><h3>Próximas da fila</h3><ul class="list">${fila.map(id => { const ok = preOk(c, id); return `<li><span>${ok ? "" : "🔒 "}${esc(discName(id))}${DICA[id] ? `<br><span class="note">${esc(DICA[id])}</span>` : ""}${!ok ? `<br><span class="note">Libera quando você terminar ${esc(preNome(id))}.</span>` : ""}</span>${ok ? `<button class="btn sm soft" data-in="${id}">Pôr no ciclo</button>` : ""}</li>`; }).join("")}</ul></div>` : ""}
       ${c.feitas.length ? `<div class="panel stack"><h3>Já terminadas</h3><div class="row">${c.feitas.map(id => `<span class="tag">✓ ${esc(discName(id))} <button class="lnk" data-back="${id}" title="Voltar ao ciclo">↺</button></span>`).join("")}</div><div class="note">Continue revisando essas matérias nos domingos e no caderno de erros.</div></div>` : ""}
@@ -255,6 +269,45 @@
     if (isDom() && c.domNormal !== today()) return `<div class="small">Domingo é dia de <b>revisão da semana com bateria de questões</b>.</div><div class="row"><a class="btn primary" href="#ciclo">Abrir o ciclo</a></div>`;
     const dia = diaDeHoje(c);
     return `<ul class="hoje">${dia.blocos.map(b => `<li>${b.done ? "✅" : "⬜"} <b>${esc(discName(b.d))}</b> <span class="note">teoria → ~${META_Q} questões → revisão</span></li>`).join("")}</ul>`;
+  }
+
+  /* ---------- Discursiva (treino com espelho de correção) ---------- */
+  const LINHA = 70; /* caracteres por linha manuscrita, em média */
+  function linhas(t) { return (t || "").split("\n").reduce((n, p) => n + Math.max(p.trim() ? 1 : 0, Math.ceil(p.length / LINHA)), 0); }
+  function discursiva(el) {
+    const L2 = C.discursivas || []; S.disc = S.disc || {};
+    const id = (location.hash || "").split("/")[1];
+    const d = L2.find(x => x.id === id);
+    if (!d) {
+      el.innerHTML = `<section class="stack"><div class="panel stack"><h2>Treino de discursiva</h2>
+        <div class="small">${esc(cargo().discursiva || "Treine respostas dissertativas.")}</div>
+        <div class="note">Como treinar: leia o enunciado, escreva sua resposta (de 20 a 30 linhas, em parágrafos, respondendo cada item na ordem pedida), depois abra o espelho e corrija você mesma. O espelho vale 24 pontos de conteúdo e 6 de expressão em língua portuguesa, como na FGV. Na prova, a nota mínima é 15 de 30.</div></div>
+        <ul class="list panel">${L2.map(x => { const r = S.disc[x.id]; return `<li><a class="simlink" href="#discursiva/${x.id}"><span><b>${esc(x.tema)}</b>${r && r.txt ? ` <span class="note">· rascunho de ${linhas(r.txt)} linhas</span>` : ""}</span><span class="num">${r && r.nota != null ? r.nota + "/30" : "›"}</span></a></li>`; }).join("")}</ul></section>`;
+      return;
+    }
+    const r = S.disc[d.id] = S.disc[d.id] || { txt: "", pts: {}, exp: null };
+    const draw = (corr) => {
+      const nl = linhas(r.txt);
+      el.innerHTML = `<section class="stack"><div class="row"><a class="btn sm" href="#discursiva">← Todas as discursivas</a></div>
+        <div class="panel stack"><span class="tag rose">${esc(d.tema)}</span><div class="stem">${esc(d.s)}</div></div>
+        <div class="panel stack"><textarea id="dt" rows="18" placeholder="Escreva sua resposta aqui, em parágrafos.">${esc(r.txt)}</textarea>
+          <div class="row" style="justify-content:space-between"><span class="small" id="dl">${nl} linhas (estimativa)${nl && nl < 20 ? " · abaixo do mínimo de 20" : nl > 30 ? " · acima do máximo de 30: o que passar não é corrigido" : ""}</span><button class="btn primary" id="dc">${corr ? "Recalcular nota" : "Ver espelho e me corrigir"}</button></div></div>
+        ${corr ? `<div class="panel stack"><h3>Espelho de correção</h3><div class="note">Marque só o que a sua resposta realmente trouxe, com o fundamento.</div>
+          ${d.p.map((p, i) => `<label class="topic"><input type="checkbox" data-p="${i}" ${r.pts[i] ? "checked" : ""}><span>${esc(p[0])} <b class="num">(${p[1]} pts)</b></span></label>`).join("")}
+          <label class="small">Expressão em língua portuguesa (0 a 6) <input type="number" id="de" min="0" max="6" step="0.5" value="${r.exp != null ? r.exp : 6}" style="width:80px"></label>
+          <div class="note">Desconte cerca de 0,5 por erro de ortografia, concordância, regência ou pontuação, e mais se o texto ficar confuso.</div>
+          <div class="call ${r.nota >= 15 ? "tip" : "trap"}"><span class="ic">📝</span><span>Nota estimada: <b>${r.nota != null ? r.nota : "–"}/30</b> ${r.nota != null ? (r.nota >= 15 ? "· acima do mínimo de 15" : "· abaixo do mínimo de 15") : ""}${nl < 20 && nl ? " · lembre que respostas fora de 20 a 30 linhas são penalizadas" : ""}</span></div></div>
+          <details class="sec"><summary><span>Resposta-modelo</span></summary><div class="in">${d.m.split("\n\n").map(x => `<p>${esc(x)}</p>`).join("")}</div></details>` : ""}
+      </section>`;
+      const dt = $("#dt", el);
+      dt.oninput = () => { r.txt = dt.value; const n = linhas(r.txt); $("#dl", el).textContent = n + " linhas (estimativa)" + (n && n < 20 ? " · abaixo do mínimo de 20" : n > 30 ? " · acima do máximo de 30: o que passar não é corrigido" : ""); clearTimeout(dt._t); dt._t = setTimeout(() => save(), 600); };
+      const calc = () => { let n = 0; d.p.forEach((p, i) => { if (r.pts[i]) n += p[1]; }); const e = $("#de", el); r.exp = e ? Math.max(0, Math.min(6, +e.value || 0)) : r.exp; r.nota = Math.round((n + (r.exp || 0)) * 2) / 2; r.at = today(); save(); };
+      $("#dc", el).onclick = () => { r.txt = dt.value; if (corr) calc(); else { save(); } draw(true); };
+      el.querySelectorAll("[data-p]").forEach(c => c.onchange = () => { r.pts[c.dataset.p] = c.checked; calc(); draw(true); });
+      const de = $("#de", el); if (de) de.onchange = () => { calc(); draw(true); };
+      if (corr && r.nota == null) { calc(); draw(true); }
+    };
+    draw(r.nota != null);
   }
 
   /* ---------- Trilha (ordem das aulas) ---------- */
@@ -451,7 +504,12 @@
     if (sim && !sim.fim) return simRun(el, sim);
     const total = myQ().length;
     el.innerHTML = `<section class="stack">
-      <div class="panel stack"><h2>Montar simulado</h2>
+      ${grupos().length ? `<div class="panel stack"><h2>Simulado no formato da prova</h2>
+        <div class="small">Mesma distribuição do edital, com peso 2 nos Específicos e a correção pelos critérios de aprovação: 50% em Básicos, 50% em Específicos e nenhuma disciplina zerada.</div>
+        <div class="row"><select id="mf"><option value="1">Prova completa · 140 questões · 8h</option><option value="0.5">Meia prova · 70 questões · 4h</option><option value="B">Só Básicos (manhã) · 60 questões · 4h</option><option value="E">Só Específicos (tarde) · 80 questões · 4h</option></select>
+        <label class="chk"><input type="checkbox" id="mnov" checked> Priorizar questões que nunca respondi</label></div>
+        <div class="row"><button class="btn primary" id="gom">Começar simulado da prova</button></div></div>` : ""}
+      <div class="panel stack"><h2>Montar simulado livre</h2>
         <div class="row"><label class="small">Matéria <select id="sd"><option value="">Misturado (todas)</option>${discs().map(d => `<option value="${d.id}">${esc(d.nome)}</option>`).join("")}</select></label>
         <label class="small">Questões <input type="number" id="sn" min="1" value="${Math.min(20, total) || 1}" style="width:90px"></label>
         <label class="small">Minutos <input type="number" id="sm" min="0" value="40" style="width:90px"></label></div>
@@ -460,6 +518,22 @@
         <div class="row"><button class="btn primary" id="go" ${total ? "" : "disabled"}>Começar</button></div></div>
       ${S.sims.length ? `<div class="panel stack"><h3>Simulados feitos</h3><div class="note">Toque num simulado para rever as questões, suas respostas e as explicações.</div><ul class="list">${S.sims.map((s, k) => [s, k]).reverse().map(([s, k]) => `<li><a class="simlink" href="#simulado/${k}"><span>${fmtDate(s.data)} · ${esc(s.nome)}</span><span class="num">${s.ok}/${s.n} (${pct(s.ok, s.n)}%) ›</span></a></li>`).join("")}</ul></div>` : ""}
     </section>`;
+    const gom = $("#gom", el); if (gom) gom.onclick = () => {
+      const f = $("#mf", el).value, nov = $("#mnov", el).checked;
+      const gs = grupos().filter(g => f === "B" ? g.bloco === "Básicos" : f === "E" ? g.bloco === "Específicos" : true);
+      const fat = f === "0.5" ? 0.5 : 1; const ids = []; const falt = [];
+      gs.forEach(g => {
+        const want = Math.max(1, Math.round(g.q * fat));
+        const pool = myQ().filter(q => g.discs.includes(q.disc)).map(q => [nov && S.resp[q.id] ? 1 : 0, Math.random(), q.id]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+        if (pool.length < want) falt.push(g.nome + " (" + pool.length + " de " + want + ")");
+        ids.push(...pool.slice(0, want));
+      });
+      if (!ids.length) return;
+      if (falt.length && !confirm("Ainda não há questões suficientes em: " + falt.join(", ") + ". Montar mesmo assim com o que existe?")) return;
+      const min = f === "1" ? 480 : 240;
+      S.simAtual = { nome: f === "1" ? "Prova completa" : f === "0.5" ? "Meia prova" : f === "B" ? "Básicos (manhã)" : "Específicos (tarde)", modelo: true, ids, ans: {}, i: 0, seg: 0, lim: min * 60, ini: today() };
+      save(); route();
+    };
     $("#go", el).onclick = () => {
       const d = $("#sd", el).value; let pool = myQ().filter(q => !d || q.disc === d);
       pool = pool.map(q => [Math.random(), q.id]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
@@ -488,10 +562,19 @@
       clearInterval(simTimer);
       let ok = 0; const per = {};
       qs.forEach(x => { const a = sim.ans[x.id]; per[x.disc] = per[x.disc] || { ok: 0, n: 0 }; per[x.disc].n++; if (a != null) record(x, a); if (a === x.a) { ok++; per[x.disc].ok++; } });
-      S.sims.push({ data: today(), nome: sim.nome, ok, n: qs.length, seg: sim.seg, per, ids: sim.ids, ans: sim.ans });
+      S.sims.push({ data: today(), nome: sim.nome, ok, n: qs.length, seg: sim.seg, per, ids: sim.ids, ans: sim.ans, modelo: !!sim.modelo });
       S.simAtual = null; save();
       location.hash = "#simulado/" + (S.sims.length - 1);
     }
+  }
+  function modeloHTML(qs, ans) {
+    const gs = grupos(); const res = gs.map(g => { const q = qs.filter(x => g.discs.includes(x.disc)); const ok = q.filter(x => ans[x.id] === x.a).length; return { g, n: q.length, ok }; }).filter(r => r.n);
+    const blk = b => { const r = res.filter(x => x.g.bloco === b); const n = r.reduce((a, x) => a + x.n, 0), ok = r.reduce((a, x) => a + x.ok, 0), pts = r.reduce((a, x) => a + x.ok * x.g.peso, 0), max = r.reduce((a, x) => a + x.n * x.g.peso, 0); return { n, ok, pts, max }; };
+    const B = blk("Básicos"), E = blk("Específicos"); const zer = res.filter(r => r.ok === 0);
+    const aprov = (!B.n || B.ok / B.n >= 0.5) && (!E.n || E.ok / E.n >= 0.5) && !zer.length;
+    return `<div class="call ${aprov ? "tip" : "trap"}"><span class="ic">${aprov ? "🎉" : "⚠️"}</span><span>${aprov ? "Pelos critérios do edital, você estaria <b>aprovada na objetiva</b>." : "Pelos critérios do edital, ainda <b>não passaria</b> na objetiva:" + (B.n && B.ok / B.n < 0.5 ? " Básicos abaixo de 50%." : "") + (E.n && E.ok / E.n < 0.5 ? " Específicos abaixo de 50%." : "") + (zer.length ? " Zerou " + zer.map(r => r.g.nome).join(", ") + "." : "")}</span></div>
+      <div class="grid3">${B.n ? `<div class="stat"><div class="v">${pct(B.ok, B.n)}%</div><div class="l">Básicos: ${B.ok}/${B.n} (${B.pts} pts)</div></div>` : ""}${E.n ? `<div class="stat"><div class="v">${pct(E.ok, E.n)}%</div><div class="l">Específicos: ${E.ok}/${E.n} (${E.pts} pts, peso 2)</div></div>` : ""}<div class="stat"><div class="v">${B.pts + E.pts}</div><div class="l">pontos de ${B.max + E.max} possíveis</div></div></div>
+      ${res.map(r => `<div class="mrow"><span>${esc(r.g.nome)}</span><div class="meter"><i style="width:${pct(r.ok, r.n)}%"></i></div><span class="num">${r.ok}/${r.n}</span></div>`).join("")}`;
   }
   function simResult(el, k) {
     const s = S.sims[k]; if (!s) { location.hash = "#simulado"; return; }
@@ -500,6 +583,7 @@
     const per = s.per || {};
     el.innerHTML = `<section class="stack"><div class="row"><a class="btn sm" href="#simulado">← Voltar aos simulados</a></div>
       <div class="panel stack"><h2>${esc(s.nome)} · ${fmtDate(s.data)}</h2><div class="small"><b>${s.ok}/${s.n} (${pct(s.ok, s.n)}%)</b> · tempo ${fmt(s.seg)}</div>
+        ${s.modelo && qs.length ? modeloHTML(qs, ans) : ""}
         ${Object.keys(per).map(d => `<div class="mrow"><span>${esc(discName(d))}</span><div class="meter"><i style="width:${pct(per[d].ok, per[d].n)}%"></i></div><span class="num">${per[d].ok}/${per[d].n}</span></div>`).join("")}
         <div class="row"><a class="btn primary" href="#erros">Refazer os erros</a>${qs.length ? `<label class="chk"><input type="checkbox" id="soerr"> Mostrar só as que errei</label>` : ""}</div></div>
       ${qs.length ? qs.map((x, i) => `<details class="sec simq ${ans[x.id] === x.a ? "okq" : "errq"}"><summary><span>${ans[x.id] === x.a ? "✅" : ans[x.id] == null ? "⚪" : "❌"} Questão ${i + 1} · ${esc(discName(x.disc))}</span></summary><div class="in">${questionHTML(x, ans[x.id], true)}${feedbackHTML(x, ans[x.id])}</div></details>`).join("")
@@ -599,7 +683,7 @@
       <div class="panel stack"><h3>Sobre você</h3>
         <label class="small">Seu nome <input type="text" id="an" value="${esc(S.nome)}" placeholder="Como quer ser chamada"></label>
         <div class="small">Cargo <div class="seg" id="ac">${Object.keys(C.cargos).map(k => `<button aria-selected="${k === S.cargo}" data-k="${k}">${esc(C.cargos[k].nome)}</button>`).join("")}</div></div>
-        <label class="small">Data da prova (quando sair) <input type="date" id="ap" value="${esc(S.prova)}"></label>
+        <label class="small">Data da prova (edital: 21/03/2027) <input type="date" id="ap" value="${esc(S.prova)}"></label>
         <div class="row"><button class="btn primary" id="as">Salvar</button><span class="note" id="am"></span></div></div>
       <div class="panel stack" id="conta"><h3>Conta e sincronização</h3><div class="small muted">Carregando…</div></div>
       <div class="panel stack"><h3>Backup do progresso</h3>
